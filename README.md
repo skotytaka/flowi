@@ -5,12 +5,12 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha03 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha04 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
 **Budget**
-- Total money, income, expenses and balance at a glance
+- Money you have now (the balances of your accounts, in your main currency), plus income, expenses and balance for the chosen period
 - Categories with three allocation modes: percent of income, fixed monthly amount, fixed annual amount
 - Percent categories share what is left after fixed ones and are capped at 100% in total
 - Category types: spending or savings/fund
@@ -19,8 +19,18 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Long-press drag to reorder categories
 - Deleting a category that has expenses archives it: its expenses stay in history and stats
 
+**Accounts and currencies**
+- Accounts (bank, card, cash...) with their own currency, icon, colour and starting balance; the balance is the starting balance plus income, minus expenses, plus and minus transfers
+- Choose for each account whether it counts in the total; reorder, archive (its entries stay) and restore accounts
+- Optional account groups with a subtotal in the main currency; groups can be collapsed
+- Transfers between accounts, also between currencies (both amounts and the rate are kept); they are not income or spending
+- Main currency: totals, budgets, stats and the AI summary are converted into it, each entry at the exchange rate of its date
+- Exchange rates from Frankfurter (central-bank rates, all supported currencies including the hryvnia), downloaded at most once a day and only when an account uses another currency; saved rates work offline; a manual rate can replace them for any pair
+- Currency converter
+- Amounts are never converted 1:1 when a rate is missing: such accounts or entries are listed and the total is marked incomplete
+
 **Income and expenses**
-- Add, edit and delete income (source, amount, date) and expenses (category, amount, description, date)
+- Add, edit and delete income (source, amount, date) and expenses (category, amount, description, date), each on an account (the last used one by default)
 - Undo: a deleted entry or category can be restored from the snackbar for a few seconds
 - Split a single expense across several categories
 - Date picker with a "today" shortcut
@@ -29,14 +39,14 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Charts by category, by day and by month
 - Period filter: all time, this month, this year
 - Configurable month reset day (the budget month can start on any day)
-- Full history of income and expenses with filtering
+- Full history of income, expenses and transfers with filtering
 
 **AI analysis (optional)**
 - Sends a summary of the budget to Gemini, ChatGPT or Claude and shows the analysis in the app language
 - Uses your own API key, stored only on the phone and encrypted with an Android Keystore key; nothing is sent without confirmation
 
 **Storage and backup**
-- Data is stored in a local Room (SQLite) database; money is kept as exact cents and every total is computed from the entries
+- Data is stored in a local Room (SQLite) database; money is kept as exact cents, exchange rates as exact decimals, and every total is computed from the entries
 - Nothing goes to Google's cloud backup or device transfer: data leaves the phone only as a file you export
 - Export all data to a file, optionally encrypted with a password (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations); import detects encrypted, plain and 0.9.x files
 - Automatic backup weekly or monthly to a folder you choose, keeping the last 3/5/10/20 files, optionally encrypted
@@ -53,7 +63,7 @@ Personal budget planner for Android. Income is split across categories by rule, 
 
 **Personalisation**
 - Languages: English, Ukrainian, German, Arabic (right-to-left layout), Chinese
-- Currencies: Dollar, Euro, Hryvnia, Pound, Zloty, Koruna, Rupiah
+- Currencies: US dollar, euro, hryvnia, pound, zloty, koruna, rupiah (USD, EUR, UAH, GBP, PLN, CZK, IDR)
 - Themes: Matcha, Midnight, Sakura, Cruel Angel, Mandarin (the app icon follows the theme)
 
 ## Build
@@ -75,14 +85,18 @@ app/src/main/java/app/flowi/
   MainActivity.kt       entry point, startup state
   domain/model/         Money (exact cents), Category, Txn, settings
   domain/budget/        BudgetCalculator, budget periods (pure Kotlin, java.time)
+  domain/currency/      currency table, exchange-rate lookups, conversion into the main currency
   data/db/              Room database, entities, DAOs, mappers
-  data/repository/      budget, settings and backup repositories
+  data/repository/      budget, account, transfer, rate, settings and backup repositories
+  data/fx/              Frankfurter client and the daily exchange-rate job
   data/backup/          backup file format, automatic backup worker
   data/crypto/          Keystore secrets, encrypted backup files
   data/security/        app lock: PIN hashing, wrong-PIN waits, fingerprint key, reset
   data/legacy/          0.9.x import: parsing, planning, verification report
   data/ai/              AI analysis providers
   ui/lock/              lock screen, PIN keypad and dialogs, fingerprint prompt
+  ui/accounts/          accounts card, account, group and transfer dialogs
+  ui/rates/             exchange rates in Settings, manual rates, converter
   ui/                   root app, theme, strings, components, dialogs and the
                         budget, stats, history and settings screens with their ViewModels
 ```

@@ -23,10 +23,13 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 |---|---|---|
 | 1a Foundation, data | Done (local commits up to `8c12121`) | 1.0.0-alpha01 |
 | 1b Structure and safety | Done, checked by the owner on the phone | 1.0.0-alpha02 (versionCode 101) |
-| 2 Security and privacy | Done, awaiting the owner's manual check | 1.0.0-alpha03 (versionCode 102) |
-| 3 to 7 | Not started | |
+| 2 Security and privacy | Done, checked by the owner | 1.0.0-alpha03 (versionCode 102) |
+| 3 Accounts and multiple currencies | Done, awaiting the owner's manual check | 1.0.0-alpha04 (versionCode 103) |
+| 4 to 7 | Not started | |
 
 **1b notes.** Room schema stays v1 (no migration needed; alpha01 data is kept as is). Item 2's planned "export old data" button is on a screen shown instead of the app when the `jb_v3` move fails; the app no longer runs on the old data in that case. Charts keep a left-to-right axis in Arabic. Amount fields also accept a comma as decimal separator. Desugaring (item 9) was dropped by decision 7.
+
+**3 notes.** Room schema v2 with a hand-written `Migration(1,2)` (tested with `MigrationTestHelper` under Robolectric). The default account is named in the app language ("Main", "Основний", "Hauptkonto"...). Home total = balances of active accounts counted in the total, at the latest rate; archived accounts are not counted (archiving one with a balance warns). Group subtotals count the same accounts as the total. Exchange rates come from Frankfurter's v2 `/rates` endpoint (blend of central banks; ECB has no UAH, the blend includes the National Bank of Ukraine). The daily job sends nothing while every account is in the main currency; "update now" works at most every 10 minutes. History rates are downloaded only for the dates of entries in other currencies. A manual rate wins for its pair (both directions, every date) until cleared. Entries without any rate are left out of budgets and stats with a note, never 1:1. Backup format 3; format 2 and 0.9.x files import into one default account.
 
 **2 notes.** Lock settings, the PIN record and the wrong-PIN state live in their own SharedPreferences file (`flowi_security`), outside the database, so they are read before anything else and never travel in backups. The PBKDF2 iteration count is measured on the phone when the PIN is set (about 250 ms, between 50,000 and 2,000,000) and stored with it. A fingerprint unlock also clears the wrong-PIN count. While locked, the app's screens are not composed, so their unsaved state (open dialog, current tab) is reset. The lock timer pause for system screens covers every `ActivityResultLauncher` (via `rememberLockAwareLauncher`) and the biometric prompt; opening the GitHub link in About is not paused. On Android 8.0/8.1 the theme is AppCompat-based because the androidx.biometric fingerprint dialog needs it there. "Hide amounts" does not mask the AI analysis text or amounts being typed into fields.
 
@@ -87,7 +90,7 @@ Facts that matter for the migration:
 10. **Room migration tests need an Android runtime.** `MigrationTestHelper` runs as an instrumented test (emulator or phone) unless Robolectric is allowed for unit tests. See question 2.
 11. **Geocoder (Phase 4) goes online.** On most phones Android's `Geocoder` sends the coordinates to Google's backend. That is a system service, not our code, but it is a third network destination. I will ask before Phase 4.
 12. **AI model names age.** `gemini-2.0-flash` and `gpt-4o-mini` may be retired by the time Phase 6 lands. I will check current model ids then, and image support for receipt scans.
-13. **Frankfurter coverage.** I could not reach `api.frankfurter.dev` from my side. I will confirm in Phase 3 (from your PC) that USD, EUR, UAH, GBP, PLN, CZK and IDR are all present before relying on it.
+13. **Frankfurter coverage.** Checked from your PC on 20 Dec 2026: `GET /v2/rates?base=EUR&quotes=USD,UAH,GBP,PLN,CZK,IDR` returns all six. UAH is not published by the ECB (legacy `/v1` lacks it); the v2 blend takes it from central banks including the National Bank of Ukraine.
 14. **Builds and tests run on your PC.** My cloud workspace cannot download the Android SDK. Your project has an SDK configured (`local.properties`), so I will run `gradlew assembleDebug` and `gradlew testDebugUnitTest` on your PC through a Remote Control session after each phase.
 
 ## 4. Target structure
@@ -143,7 +146,7 @@ Items 3, 5, 6, 7, 8 below, plus RTL from the app language and moving the budget 
 ### Phase 2: Security and privacy (done)
 App lock with a `LockManager` observing `ProcessLifecycleOwner`. Background timestamp from `SystemClock.elapsedRealtime()`; lock if elapsed > grace (Immediately / 1 min default / 5 min). Cold start always locks (state is in memory only). A `pauseLock()`/`resumeLock()` pair wraps every `ActivityResultLauncher` we start (SAF, camera, share, speech, biometric) so external screens never trigger a lock. PIN: 4–6 digits, PBKDF2-SHA256 hash with salt, then HMAC-SHA256 with a Keystore key; attempts counter and lockout times (30 s, 1 min, 5 min, 15 min...) stored with `elapsedRealtime` plus boot count so rebooting does not reset the delay. Biometrics: `BiometricPrompt` with `BIOMETRIC_STRONG` and a Keystore key that requires authentication and is invalidated when biometrics change; on `KeyPermanentlyInvalidatedException` fall back to PIN and tell the user. Forgot PIN: explain, suggest export, type a confirm word, then wipe database, prefs, files and keys. Hide in recents: `setRecentsScreenshotEnabled(false)` on API 33+, `FLAG_SECURE` below with an explanation. Hide amounts: a single `AmountMasker` used by every money text.
 
-### Phase 3: Accounts and multiple currencies
+### Phase 3: Accounts and multiple currencies (done)
 Account and group tables, migration creating "Main" account in the current currency and back-filling every transaction. Currency moves from display name to ISO code (Dollar→USD, Euro→EUR, Hryvnia→UAH, Pound→GBP, Zloty→PLN, Koruna→CZK, Rupiah→IDR); a currency table in code with code, symbol and minor digits (from `java.util.Currency`), so adding one is one line. Transfers are their own table, excluded from budgets and stats, storing both amounts and the rate. Frankfurter: one fetch per day (WorkManager, network constraint), cached in `fx_rate` with the date, manual override per pair, "rates updated: date" in Settings. Converter screen. All totals, category budgets, stats and the AI summary go through one `toMain(money, date)` function.
 
 ### Phase 4: Everyday tracking
