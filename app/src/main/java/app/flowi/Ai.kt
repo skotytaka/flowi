@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package com.example.budget_planner
+package app.flowi
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState

@@ -1,18 +1,20 @@
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
+    alias(libs.plugins.room)
 }
 
 android {
-    namespace = "com.example.budget_planner"
-    compileSdk = 35
+    namespace = "app.flowi"
+    compileSdk = 37
 
     defaultConfig {
-        applicationId = "com.example.budget_planner"
-        minSdk = 24
+        applicationId = "app.flowi"
+        minSdk = 26
         targetSdk = 35
-        versionCode = 14
-        versionName = "0.9.7"
+        versionCode = 100
+        versionName = "1.0.0-alpha01"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
@@ -27,12 +29,27 @@ android {
         }
     }
     compileOptions {
-        sourceCompatibility = JavaVersion.VERSION_11
-        targetCompatibility = JavaVersion.VERSION_11
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
+    testOptions {
+        // Robolectric needs merged resources and the manifest for Room/Context tests
+        unitTests.isIncludeAndroidResources = true
+    }
+    sourceSets {
+        // Exported Room schemas double as fixtures for migration tests
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
+        getByName("test").assets.srcDir("$projectDir/schemas")
+    }
+}
+
+room {
+    // Every schema version is exported and kept in the repo (app/schemas/)
+    schemaDirectory("$projectDir/schemas")
 }
 
 // Deletes accidental duplicate .png copies of icon files before AAPT2 runs.
@@ -64,9 +81,20 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.room.ktx)
+    ksp(libs.androidx.room.compiler)
+    implementation(libs.kotlinx.coroutines.android)
+
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.kotlinx.coroutines.test)
+
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.androidx.room.testing)
     androidTestImplementation(platform(libs.androidx.compose.bom))
     androidTestImplementation(libs.androidx.compose.ui.test.junit4)
     debugImplementation(libs.androidx.compose.ui.tooling)

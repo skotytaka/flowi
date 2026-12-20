@@ -1,4 +1,4 @@
-package com.example.budget_planner
+package app.flowi
 
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors

@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package com.example.budget_planner
+package app.flowi
 
 import android.graphics.Paint as NativePaint
 import androidx.compose.animation.AnimatedVisibility

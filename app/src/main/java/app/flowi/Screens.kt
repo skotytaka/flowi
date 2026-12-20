@@ -1,6 +1,6 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package com.example.budget_planner
+package app.flowi
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -821,7 +821,7 @@ fun SettingsScreen(state: AppState, th: AppThemeData, tr: Map<String, String>) {
         item(key = "about") {
             AccordionSection(
                 title    = t(tr, "about"),
-                subtitle = "Flowi v0.9.7",
+                subtitle = "Flowi v${BuildConfig.VERSION_NAME}",
                 expanded = aboutExpanded,
                 th       = th,
                 onToggle = { aboutExpanded = !aboutExpanded }
@@ -888,7 +888,7 @@ fun AboutContent(th: AppThemeData, tr: Map<String, String>, logoRes: Int) {
             )
             Column {
                 Text("Flowi", fontWeight = FontWeight.Bold, color = th.fg, fontSize = 17.sp)
-                Text("${t(tr,"version")} 0.9.7", fontSize = 12.sp, color = th.fg.copy(alpha = 0.5f))
+                Text("${t(tr,"version")} ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = th.fg.copy(alpha = 0.5f))
             }
         }
 

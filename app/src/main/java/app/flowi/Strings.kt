@@ -1,4 +1,4 @@
-package com.example.budget_planner
+package app.flowi
 
 // ── Localization ──────────────────────────────────────────────────────────────
 

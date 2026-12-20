@@ -1,4 +1,4 @@
-package com.example.budget_planner
+package app.flowi
 
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableDoubleStateOf

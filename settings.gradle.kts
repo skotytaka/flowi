@@ -22,5 +22,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "budget_planner"
+rootProject.name = "flowi"
 include(":app")
