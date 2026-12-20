@@ -164,3 +164,45 @@ data class BudgetData(
     val incomes: List<Txn> get() = txns.filter { it.isIncome }
     fun category(id: Long?): Category? = id?.let { i -> categories.firstOrNull { it.id == i } }
 }
+
+/**
+ * What an entry dialog saves: a new income or expense, possibly prefilled
+ * from a favourite or a recurring rule. Amount is in the account's currency.
+ */
+data class EntryDraft(
+    val type: TxnType = TxnType.EXPENSE,
+    val amount: Money? = null,
+    val categoryId: Long? = null,
+    val accountId: Long? = null,
+    /** Expense description or income source. */
+    val text: String = "",
+    /** ISO date; "" = today. */
+    val date: String = "",
+    val note: String = "",
+    val tags: List<Long> = emptyList(),
+    val place: String = "",
+    /** File name of a photo already in app storage, "" = none. */
+    val photoPath: String = "",
+)
+
+/** A repeating income or expense, as the screens see it. */
+data class RecurringRule(
+    val id: Long,
+    val type: TxnType,
+    val amount: Money,
+    val accountId: Long,
+    val categoryId: Long?,
+    val source: String,
+    val description: String,
+    val note: String,
+    val schedule: app.flowi.domain.recurring.Schedule,
+    val mode: app.flowi.domain.recurring.RuleMode,
+    val generatedUntil: String?,
+    val paused: Boolean,
+    val tags: List<Long> = emptyList(),
+) {
+    val text: String get() = if (type == TxnType.INCOME) source else description
+}
+
+/** A recurring date waiting in the inbox (rule in "ask me" mode, or something it needs was archived). */
+data class PendingOccurrence(val id: Long, val date: String, val rule: RecurringRule)

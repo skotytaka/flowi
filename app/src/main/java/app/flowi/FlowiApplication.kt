@@ -26,6 +26,7 @@ import app.flowi.data.repository.AccountRepository
 import app.flowi.data.repository.BudgetRepository
 import app.flowi.data.repository.RateRepository
 import app.flowi.data.repository.TransferRepository
+import app.flowi.data.repository.RecurringRepository
 import app.flowi.data.repository.SettingsRepository
 import java.time.Clock
 
@@ -57,6 +58,7 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val accounts = AccountRepository(database, clock)
     val rates = RateRepository(database, clock = clock)
     val transfers = TransferRepository(database, clock)
+    val recurring = RecurringRepository(database, clock)
     val backup = BackupRepository(database, settings, BuildConfig.VERSION_NAME, clock)
 
     /** "Forgot PIN": wipes everything back to a fresh install. */

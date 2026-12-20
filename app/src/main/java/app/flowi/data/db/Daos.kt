@@ -346,6 +346,12 @@ interface TagDao {
     @Query("SELECT * FROM rule_tag")
     suspend fun ruleTags(): List<RuleTagEntity>
 
+    @Query("SELECT * FROM rule_tag")
+    fun observeRuleTags(): Flow<List<RuleTagEntity>>
+
+    @Query("SELECT * FROM template_tag")
+    fun observeTemplateTags(): Flow<List<TemplateTagEntity>>
+
     @Query("SELECT * FROM rule_tag WHERE tag_id = :tagId")
     suspend fun ruleTagsOf(tagId: Long): List<RuleTagEntity>
 

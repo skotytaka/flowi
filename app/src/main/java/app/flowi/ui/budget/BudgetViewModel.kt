@@ -28,6 +28,11 @@ import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
 import app.flowi.data.repository.CategoryDeletion
 import app.flowi.domain.model.Txn
+import app.flowi.domain.model.EntryDraft
+import app.flowi.domain.model.PendingOccurrence
+import app.flowi.domain.model.RecurringRule
+import app.flowi.data.repository.RuleDeletion
+import app.flowi.data.repository.RuleInput
 import app.flowi.domain.model.TxnType
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -156,6 +161,36 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     fun moveGroup(id: Long, delta: Int) = viewModelScope.launch { c.accounts.moveGroup(id, delta) }
     fun setGroupCollapsed(id: Long, collapsed: Boolean) = viewModelScope.launch { c.accounts.setGroupCollapsed(id, collapsed) }
 
+    // ── Recurring ──
+
+    val rules: StateFlow<List<RecurringRule>> =
+        c.recurring.observeRules().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** The inbox on Home: recurring dates waiting for a decision. */
+    val pending: StateFlow<List<PendingOccurrence>> =
+        c.recurring.observePending().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Saves the rule, then adds what is already due (a start date in the past fills in at once). */
+    fun saveRule(id: Long?, input: RuleInput, onResult: (Boolean) -> Unit = {}) = viewModelScope.launch {
+        val saved = c.recurring.save(id, input)
+        if (saved != null) c.recurring.catchUp()
+        onResult(saved != null)
+    }
+
+    fun deleteRule(id: Long) = viewModelScope.launch {
+        c.recurring.delete(id)?.let { _undo.emit(UndoAction.RuleRemoved(it)) }
+    }
+
+    fun setRulePaused(id: Long, paused: Boolean) = viewModelScope.launch { c.recurring.setPaused(id, paused) }
+
+    /** Adds the inbox item as it is ([draft] = null) or as edited. */
+    fun confirmOccurrence(id: Long, draft: EntryDraft? = null, onResult: (Boolean) -> Unit = {}) =
+        viewModelScope.launch { onResult(c.recurring.confirm(id, draft) != null) }
+
+    fun skipOccurrence(id: Long) = viewModelScope.launch {
+        if (c.recurring.skip(id)) _undo.emit(UndoAction.OccurrenceSkipped(id))
+    }
+
     // ── Delete with undo ──
 
     private val _undo = MutableSharedFlow<UndoAction>(extraBufferCapacity = 4)
@@ -188,6 +223,8 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
             is UndoAction.CategoryRemoved -> repo.undoDeleteCategory(action.deletion)
             is UndoAction.AccountRemoved -> c.accounts.undoDelete(action.deletion)
             is UndoAction.TransferRemoved -> c.transfers.restore(action.transfer)
+            is UndoAction.RuleRemoved -> c.recurring.restore(action.deletion)
+            is UndoAction.OccurrenceSkipped -> c.recurring.unskip(action.occurrenceId)
         }
         if (!ok) _undoFailed.emit(Unit)
     }
@@ -210,6 +247,14 @@ sealed interface UndoAction {
 
     data class TransferRemoved(val transfer: Transfer) : UndoAction {
         override val messageKey get() = "deleted_transfer"
+    }
+
+    data class RuleRemoved(val deletion: RuleDeletion) : UndoAction {
+        override val messageKey get() = "deleted_rule"
+    }
+
+    data class OccurrenceSkipped(val occurrenceId: Long) : UndoAction {
+        override val messageKey get() = "skipped_occurrence"
     }
 
     data class AccountRemoved(val deletion: AccountDeletion) : UndoAction {

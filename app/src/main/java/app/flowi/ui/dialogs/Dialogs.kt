@@ -12,6 +12,8 @@ import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.Percent
 import app.flowi.domain.model.Txn
+import app.flowi.domain.model.EntryDraft
+import app.flowi.domain.model.TxnType
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.domain.currency.Currencies
 import app.flowi.ui.accounts.AccountPicker
@@ -95,15 +97,23 @@ fun spendOptions(vm: BudgetViewModel): List<Category> {
 }
 
 @Composable
-fun IncomeDialog(vm: BudgetViewModel, lang: String, tr: Map<String, String>, th: AppThemeData, onDismiss: () -> Unit) {
-    var source    by remember { mutableStateOf("") }
-    var amountStr by remember { mutableStateOf("") }
-    var dateStr   by remember { mutableStateOf("") }          // "" = today
+fun IncomeDialog(
+    vm: BudgetViewModel, lang: String, tr: Map<String, String>, th: AppThemeData,
+    /** Prefilled values (favourite, recurring date); null = empty. */
+    draft: EntryDraft? = null,
+    title: String? = null,
+    /** Instead of adding the income: hand the entered values back (e.g. confirm a recurring date). */
+    onSubmit: ((EntryDraft) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
+    var source    by remember { mutableStateOf(draft?.text ?: "") }
+    var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
+    var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
     val data by vm.data.collectAsState()
-    var account by rememberEntryAccount(vm)
+    var account by rememberEntryAccount(vm, draft?.accountId)
     AlertDialog(
         onDismissRequest = onDismiss,
-        title  = { Text(t(tr,"add_income"), color = th.fg, fontWeight = FontWeight.Bold) },
+        title  = { Text(title ?: t(tr,"add_income"), color = th.fg, fontWeight = FontWeight.Bold) },
         text   = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccountPicker(data, account, th, tr) { account = it }
@@ -130,7 +140,11 @@ fun IncomeDialog(vm: BudgetViewModel, lang: String, tr: Map<String, String>, th:
         confirmButton = {
             TextButton(onClick = {
                 val amt = Money.parse(amountStr) ?: Money.ZERO
-                vm.addIncome(source, amt, dateStr, account)  // ignored unless positive; "" = today
+                if (onSubmit != null) {
+                    if (!amt.isPositive) return@TextButton
+                    onSubmit((draft ?: EntryDraft()).copy(type = TxnType.INCOME, amount = amt, categoryId = null,
+                        accountId = account, text = source, date = dateStr))
+                } else vm.addIncome(source, amt, dateStr, account)  // ignored unless positive; "" = today
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -286,19 +300,25 @@ fun SpendDialog(
     th: AppThemeData,
     sym: String,
     period: BudgetPeriod = BudgetPeriod.ALL,      // v0.9.3: limits follow the Budget screen filter
+    /** Prefilled values (favourite, recurring date); null = empty. */
+    draft: EntryDraft? = null,
+    title: String? = null,
+    /** Instead of adding the expense: hand the entered values back (e.g. confirm a recurring date). */
+    onSubmit: ((EntryDraft) -> Unit)? = null,
     onDismiss: () -> Unit
 ) {
     val data by vm.data.collectAsState()
     val options = remember { spendOptions(vm) }
-    if (fixedTarget == null && options.isEmpty()) { LaunchedEffect(Unit) { onDismiss() }; return }
-    var target    by remember { mutableStateOf(fixedTarget ?: options.first().id) }
-    var amountStr by remember { mutableStateOf("") }
-    var desc      by remember { mutableStateOf("") }
-    var dateStr   by remember { mutableStateOf("") }          // "" = today
+    val prefilled = draft?.categoryId?.takeIf { id -> data.category(id)?.let { !it.isArchived } == true }
+    if (fixedTarget == null && prefilled == null && options.isEmpty()) { LaunchedEffect(Unit) { onDismiss() }; return }
+    var target    by remember { mutableStateOf(fixedTarget ?: prefilled ?: options.first().id) }
+    var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
+    var desc      by remember { mutableStateOf(draft?.text ?: "") }
+    var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
     var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
-    var account by rememberEntryAccount(vm)
+    var account by rememberEntryAccount(vm, draft?.accountId)
 
     // v0.9.6: live remaining + overdraft status for the chosen category
     val targetCat = data.category(target)
@@ -313,7 +333,7 @@ fun SpendDialog(
         onDismissRequest = onDismiss,
         title  = {
             Text(
-                "${t(tr,"spend_from")}: ${catDisplay(targetCat, tr)}",
+                title ?: "${t(tr,"spend_from")}: ${catDisplay(targetCat, tr)}",
                 color = th.fg, fontWeight = FontWeight.Bold
             )
         },
@@ -396,7 +416,11 @@ fun SpendDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                vm.addExpense(target, amtVal, desc, dateStr, account)   // ignored unless positive
+                if (onSubmit != null) {
+                    if (!amtVal.isPositive) return@TextButton
+                    onSubmit((draft ?: EntryDraft()).copy(type = TxnType.EXPENSE, amount = amtVal, categoryId = target,
+                        accountId = account, text = desc, date = dateStr))
+                } else vm.addExpense(target, amtVal, desc, dateStr, account)   // ignored unless positive
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },

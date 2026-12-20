@@ -286,8 +286,8 @@ fun AccountPicker(
 
 /** Remembers the account a new entry goes to: the last used one, loaded once. */
 @Composable
-fun rememberEntryAccount(vm: BudgetViewModel): MutableState<Long?> {
-    val state = remember { mutableStateOf<Long?>(null) }
+fun rememberEntryAccount(vm: BudgetViewModel, initial: Long? = null): MutableState<Long?> {
+    val state = remember { mutableStateOf(initial?.takeIf { id -> vm.data.value.account(id)?.isArchived == false }) }
     LaunchedEffect(Unit) { if (state.value == null) state.value = vm.lastUsedAccount() }
     return state
 }

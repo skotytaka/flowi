@@ -36,6 +36,7 @@ import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.model.Account
 import app.flowi.ui.accounts.AccountDialog
 import app.flowi.ui.rates.formatRateDate
+import app.flowi.ui.recurring.InboxCard
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.flowi.flowiViewModelFactory
 import app.flowi.ui.rates.ConverterDialog
@@ -200,6 +201,8 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                 )
             }
         }
+
+        item(key = "inbox") { InboxCard(vm, lang, th, tr, sym) }
 
         item(key = "accounts") {
             AccountsBlock(

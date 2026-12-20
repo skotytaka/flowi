@@ -39,6 +39,8 @@ import app.flowi.domain.currency.Currencies
 import app.flowi.flowiViewModelFactory
 import app.flowi.ui.rates.ConverterDialog
 import app.flowi.ui.rates.RatesSection
+import app.flowi.ui.recurring.RecurringSection
+import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.rates.RatesViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.flowi.ui.strings.kLanguageNames
@@ -63,7 +65,7 @@ import java.time.format.FormatStyle
 import java.util.Locale
 
 @Composable
-fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, String>) {
+fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThemeData, tr: Map<String, String>) {
     val st     by vm.settings.collectAsState()
     val ratesVm: RatesViewModel = viewModel(factory = flowiViewModelFactory { RatesViewModel(it) })
     var showConverter by remember { mutableStateOf(false) }
@@ -158,6 +160,8 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
         }
 
         item(key = "rates") { RatesSection(ratesVm, th, tr) { showConverter = true } }
+
+        item(key = "recurring") { RecurringSection(budgetVm, st.language, th, tr) }
 
         item(key = "resetDay") {
             AccordionSection(

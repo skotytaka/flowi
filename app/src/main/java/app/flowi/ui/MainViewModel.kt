@@ -3,6 +3,7 @@ package app.flowi.ui
 import android.content.Context
 import android.util.Log
 import app.flowi.data.fx.RatesWorker
+import app.flowi.data.recurring.RecurringWorker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowi.AppContainer
@@ -67,6 +68,11 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             }.onFailure { Log.e("Flowi", "Could not schedule automatic backup", it) }
             runCatching { RatesWorker.schedule(c.appContext) }
                 .onFailure { Log.e("Flowi", "Could not schedule exchange-rate updates", it) }
+            // recurring entries due since the last run (the phone may have been off)
+            runCatching { c.recurring.catchUp() }
+                .onFailure { Log.e("Flowi", "Recurring catch-up failed", it) }
+            runCatching { RecurringWorker.schedule(c.appContext) }
+                .onFailure { Log.e("Flowi", "Could not schedule recurring entries", it) }
             _boot.value = Boot.Ready
         }
     }

@@ -356,7 +356,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     0    -> HomeScreen(budgetVm, lang, th, tr, sym)
                     1    -> StatsScreen(statsVm, th, tr, sym)
                     2    -> HistoryScreen(budgetVm, lang, th, tr, sym)
-                    else -> SettingsScreen(settingsVm, th, tr)
+                    else -> SettingsScreen(settingsVm, budgetVm, th, tr)
                 }
             }
         }

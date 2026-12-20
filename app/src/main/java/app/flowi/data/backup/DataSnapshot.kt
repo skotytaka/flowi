@@ -153,6 +153,8 @@ data class DataSnapshot(
             else require(r.categoryId == null) { "income rule ${r.id} has a category" }
             require(r.amountMinor > 0 && r.interval >= 1) { "rule ${r.id} has an invalid amount or interval" }
             require(r.frequency in listOf("daily", "weekly", "monthly", "yearly")) { "rule ${r.id} has an unknown frequency" }
+            require(app.flowi.domain.budget.normalizeDate(r.startDate) == r.startDate) { "rule ${r.id} has an invalid start date" }
+            require(r.endDate == null || app.flowi.domain.budget.normalizeDate(r.endDate) == r.endDate) { "rule ${r.id} has an invalid end date" }
         }
         val ruleSet = ruleIds.toSet()
         ruleTags.forEach { require(it.ruleId in ruleSet && it.tagId in tagSet) { "a rule tag points nowhere" } }
