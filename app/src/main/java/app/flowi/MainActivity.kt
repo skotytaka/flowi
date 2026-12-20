@@ -56,8 +56,15 @@ class MainActivity : FragmentActivity() {
 
     private val main: MainViewModel by viewModels { flowiViewModelFactory { MainViewModel(it) } }
 
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        app.flowi.data.notify.OpenTarget.from(intent)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null) app.flowi.data.notify.OpenTarget.from(intent)
         val lock = (application as FlowiApplication).lock
         // before the first frame, then on every change
         applyHideInRecents(lock.config.value.hideInRecents)

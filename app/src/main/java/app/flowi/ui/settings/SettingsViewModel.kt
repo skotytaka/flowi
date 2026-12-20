@@ -41,6 +41,23 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     val apiKey: StateFlow<String> =
         c.settings.observeApiKey().stateIn(viewModelScope, SharingStarted.Eagerly, "")
 
+    val notifyPrefs: StateFlow<app.flowi.domain.notify.NotificationPrefs> = c.settings.observeAll().map { m ->
+        app.flowi.domain.notify.NotificationPrefs(
+            bills = m[SettingKeys.NOTIFY_BILLS] == "1",
+            billDays = m[SettingKeys.NOTIFY_BILL_DAYS]?.toIntOrNull()?.coerceIn(0, 3) ?: 1,
+            lowCategory = m[SettingKeys.NOTIFY_LOW] == "1",
+            inbox = m[SettingKeys.NOTIFY_INBOX] == "1",
+        )
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, app.flowi.domain.notify.NotificationPrefs())
+
+    fun setNotifyPrefs(p: app.flowi.domain.notify.NotificationPrefs) = viewModelScope.launch {
+        c.notifier.setPrefs(p)
+        c.notifier.createChannels(settings.value.language)
+    }
+
+    /** False when Android blocks Flowi's notifications. */
+    fun canNotify(): Boolean = c.notifier.canPost()
+
     fun setLanguage(code: String) = viewModelScope.launch { c.settings.setLanguage(code) }
     fun setTheme(key: String) = viewModelScope.launch { c.settings.setTheme(key) }
     fun setCurrency(code: String) = viewModelScope.launch { c.settings.setCurrency(code) }

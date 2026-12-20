@@ -59,6 +59,7 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val rates = RateRepository(database, clock = clock)
     val transfers = TransferRepository(database, clock)
     val recurring = RecurringRepository(database, clock)
+    val notifier = app.flowi.data.notify.Notifier(appContext, settings, budget, recurring, rates, clock)
     val backup = BackupRepository(database, settings, BuildConfig.VERSION_NAME, clock)
 
     /** "Forgot PIN": wipes everything back to a fresh install. */

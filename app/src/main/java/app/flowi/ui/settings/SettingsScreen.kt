@@ -163,6 +163,8 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
 
         item(key = "recurring") { RecurringSection(budgetVm, st.language, th, tr) }
 
+        item(key = "notifications") { NotificationsSection(vm, th, tr) }
+
         item(key = "resetDay") {
             AccordionSection(
                 title    = t(tr, "month_reset_day"),

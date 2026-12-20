@@ -388,6 +388,14 @@ object SettingKeys {
     /** "1" while every amount is shown as •••• (device setting; widgets read it too). */
     const val HIDE_AMOUNTS = "hide_amounts"
 
+    // Notifications (device settings: never exported)
+    const val NOTIFY_BILLS = "notify_bills"
+    const val NOTIFY_BILL_DAYS = "notify_bill_days"
+    const val NOTIFY_LOW = "notify_low"
+    const val NOTIFY_INBOX = "notify_inbox"
+    /** JSON of what was already shown (see NotificationState). */
+    const val NOTIFY_STATE = "notify_state"
+
     /** Settings that belong to the user's data and travel in backups. */
     val DATA_KEYS = listOf(LANGUAGE, THEME, CURRENCY, MONTH_RESET_DAY, AI_PROVIDER)
 }

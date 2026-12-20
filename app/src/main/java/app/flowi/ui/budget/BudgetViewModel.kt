@@ -114,10 +114,13 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { repo.addIncome(source, amount, date, accountId) }
 
     fun addExpense(categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId) }
+        viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId); notifyChange() }
 
     fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId) }
+        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId); notifyChange() }
+
+    /** A category may have just run out (notification, if turned on). */
+    private suspend fun notifyChange() { runCatching { c.notifier.afterChange() } }
 
     fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null) =
         viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date, accountId) }
@@ -173,7 +176,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     /** Saves the rule, then adds what is already due (a start date in the past fills in at once). */
     fun saveRule(id: Long?, input: RuleInput, onResult: (Boolean) -> Unit = {}) = viewModelScope.launch {
         val saved = c.recurring.save(id, input)
-        if (saved != null) c.recurring.catchUp()
+        if (saved != null) { c.recurring.catchUp(); notifyChange() }
         onResult(saved != null)
     }
 
@@ -185,7 +188,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Adds the inbox item as it is ([draft] = null) or as edited. */
     fun confirmOccurrence(id: Long, draft: EntryDraft? = null, onResult: (Boolean) -> Unit = {}) =
-        viewModelScope.launch { onResult(c.recurring.confirm(id, draft) != null) }
+        viewModelScope.launch { val ok = c.recurring.confirm(id, draft) != null; onResult(ok); if (ok) notifyChange() }
 
     fun skipOccurrence(id: Long) = viewModelScope.launch {
         if (c.recurring.skip(id)) _undo.emit(UndoAction.OccurrenceSkipped(id))

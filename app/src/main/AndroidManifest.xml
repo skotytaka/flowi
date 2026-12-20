@@ -5,6 +5,9 @@
     <!-- AI analysis calls the provider's HTTP API -->
     <uses-permission android:name="android.permission.INTERNET" />
 
+    <!-- Reminders and budget notifications (Android 13+ asks when the first type is turned on) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+
     <application
         android:name=".FlowiApplication"
         android:allowBackup="false"

@@ -169,6 +169,15 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     val settingsVm: SettingsViewModel = viewModel(factory = flowiViewModelFactory { SettingsViewModel(it) })
     val lang = settings.language
     var tab          by remember { mutableIntStateOf(0) }
+    // a tapped notification: Home (inbox, budgets) or Settings (recurring)
+    val openRequest by app.flowi.data.notify.OpenTarget.request.collectAsState()
+    LaunchedEffect(openRequest) {
+        when (openRequest) {
+            app.flowi.data.notify.OpenTarget.HOME -> tab = 0
+            app.flowi.data.notify.OpenTarget.RECURRING -> tab = 3
+        }
+        app.flowi.data.notify.OpenTarget.request.value = null
+    }
     var fabOpen      by remember { mutableStateOf(false) }
     var quickIncome  by remember { mutableStateOf(false) }
     var quickExpense by remember { mutableStateOf(false) }
