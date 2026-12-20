@@ -3,6 +3,9 @@ package app.flowi.ui.budget
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowi.AppContainer
+import app.flowi.data.repository.AccountDeletion
+import app.flowi.data.repository.AccountInput
+import app.flowi.data.repository.SaveAccountResult
 import app.flowi.data.repository.SaveCategoryResult
 import app.flowi.domain.budget.BudgetCalculator
 import app.flowi.domain.budget.BudgetPeriod
@@ -33,6 +36,8 @@ data class HomeUiState(
     val summary: BudgetSummary? = null,
     /** All-time income: the "total money" header. */
     val totalMoney: Money = Money.ZERO,
+    /** Main currency (ISO code). */
+    val currency: String = "USD",
 )
 
 /**
@@ -58,7 +63,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         val summary = BudgetCalculator.summarize(d, PeriodFilter(p, s.monthResetDay, c.clock))
         val total = if (p == BudgetPeriod.ALL) summary.income
             else BudgetCalculator.summarize(d, PeriodFilter(BudgetPeriod.ALL, s.monthResetDay, c.clock)).income
-        HomeUiState(p, d, summary, total)
+        HomeUiState(p, d, summary, total, s.currency)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun setPeriod(p: BudgetPeriod) { period.value = p }
@@ -67,20 +72,38 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     fun summary(p: BudgetPeriod): BudgetSummary =
         BudgetCalculator.summarize(data.value, PeriodFilter(p, settings.value.monthResetDay, c.clock))
 
-    fun addIncome(source: String, amount: Money, date: String) =
-        viewModelScope.launch { repo.addIncome(source, amount, date) }
+    fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null) =
+        viewModelScope.launch { repo.addIncome(source, amount, date, accountId) }
 
-    fun addExpense(categoryId: Long, amount: Money, description: String, date: String) =
-        viewModelScope.launch { repo.addExpense(categoryId, amount, description, date) }
+    fun addExpense(categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null) =
+        viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId) }
 
-    fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String) =
-        viewModelScope.launch { repo.addSplitExpense(parts, description, date) }
+    fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String, accountId: Long? = null) =
+        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId) }
 
-    fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String) =
-        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date) }
+    fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null) =
+        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date, accountId) }
 
-    fun updateIncome(id: Long, source: String, amount: Money, date: String) =
-        viewModelScope.launch { repo.updateIncome(id, source, amount, date) }
+    fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null) =
+        viewModelScope.launch { repo.updateIncome(id, source, amount, date, accountId) }
+
+    // ── Accounts ──
+
+    /** The account new entries go to: the last used one (or the first). */
+    suspend fun lastUsedAccount(): Long = repo.lastUsedAccount()
+
+    suspend fun isAccountUsed(id: Long): Boolean = c.accounts.isUsed(id)
+
+    fun saveAccount(editId: Long?, input: AccountInput, onResult: (SaveAccountResult) -> Unit = {}) =
+        viewModelScope.launch { onResult(c.accounts.save(editId, input).first) }
+
+    fun deleteAccount(id: Long) = viewModelScope.launch {
+        c.accounts.delete(id)?.let { _undo.emit(UndoAction.AccountRemoved(it)) }
+    }
+
+    fun restoreAccount(id: Long) = viewModelScope.launch { c.accounts.restore(id) }
+
+    fun moveAccount(id: Long, delta: Int) = viewModelScope.launch { c.accounts.move(id, delta) }
 
     // ── Delete with undo ──
 
@@ -112,6 +135,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         val ok = when (action) {
             is UndoAction.Entry -> repo.restoreTxns(listOf(action.txn))
             is UndoAction.CategoryRemoved -> repo.undoDeleteCategory(action.deletion)
+            is UndoAction.AccountRemoved -> c.accounts.undoDelete(action.deletion)
         }
         if (!ok) _undoFailed.emit(Unit)
     }
@@ -130,5 +154,9 @@ sealed interface UndoAction {
 
     data class CategoryRemoved(val deletion: CategoryDeletion) : UndoAction {
         override val messageKey get() = "deleted_category"
+    }
+
+    data class AccountRemoved(val deletion: AccountDeletion) : UndoAction {
+        override val messageKey get() = if (deletion.archived) "archived_account" else "deleted_account"
     }
 }

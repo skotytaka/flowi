@@ -22,6 +22,7 @@ import app.flowi.data.security.LockManager
 import app.flowi.data.security.PinHasher
 import app.flowi.data.security.SecurityPrefs
 import app.flowi.data.repository.BackupRepository
+import app.flowi.data.repository.AccountRepository
 import app.flowi.data.repository.BudgetRepository
 import app.flowi.data.repository.SettingsRepository
 import java.time.Clock
@@ -51,6 +52,7 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val database: FlowiDatabase = FlowiDatabase.get(appContext)
     val settings = SettingsRepository(database, SecretBox(KeystoreSecretCipher()))
     val budget = BudgetRepository(database, clock)
+    val accounts = AccountRepository(database, clock)
     val backup = BackupRepository(database, settings, BuildConfig.VERSION_NAME, clock)
 
     /** "Forgot PIN": wipes everything back to a fresh install. */

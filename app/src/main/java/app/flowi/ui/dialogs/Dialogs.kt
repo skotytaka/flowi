@@ -13,6 +13,9 @@ import app.flowi.domain.model.Money
 import app.flowi.domain.model.Percent
 import app.flowi.domain.model.Txn
 import app.flowi.ui.budget.BudgetViewModel
+import app.flowi.domain.currency.Currencies
+import app.flowi.ui.accounts.AccountPicker
+import app.flowi.ui.accounts.rememberEntryAccount
 import app.flowi.ui.components.DateField
 import app.flowi.ui.components.SquareSegmented
 import app.flowi.ui.components.shakeOnTrigger
@@ -52,6 +55,12 @@ import androidx.compose.ui.unit.sp
 // segmented control; the quick-add expense dialog lists categories in the
 // user's own order and preselects the top one.
 
+/** The currency symbol next to an amount field ("" while the account is loading). */
+@Composable
+fun CurrencyTag(code: String?, th: AppThemeData) {
+    if (code != null) Text(Currencies.symbol(code), color = th.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+}
+
 /** Display name of a category; the Unallocated row is shown translated. */
 fun catDisplay(c: Category?, tr: Map<String, String>): String =
     when {
@@ -77,17 +86,21 @@ fun IncomeDialog(vm: BudgetViewModel, lang: String, tr: Map<String, String>, th:
     var source    by remember { mutableStateOf("") }
     var amountStr by remember { mutableStateOf("") }
     var dateStr   by remember { mutableStateOf("") }          // "" = today
+    val data by vm.data.collectAsState()
+    var account by rememberEntryAccount(vm)
     AlertDialog(
         onDismissRequest = onDismiss,
         title  = { Text(t(tr,"add_income"), color = th.fg, fontWeight = FontWeight.Bold) },
         text   = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                AccountPicker(data, account, th, tr) { account = it }
                 OutlinedTextField(
                     value = amountStr, onValueChange = { amountStr = it },
                     label  = { Text(t(tr,"income_amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true, colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(12.dp),
+                    trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
                 OutlinedTextField(
                     value = source, onValueChange = { source = it },
@@ -104,7 +117,7 @@ fun IncomeDialog(vm: BudgetViewModel, lang: String, tr: Map<String, String>, th:
         confirmButton = {
             TextButton(onClick = {
                 val amt = Money.parse(amountStr) ?: Money.ZERO
-                vm.addIncome(source, amt, dateStr)          // ignored unless positive; "" = today
+                vm.addIncome(source, amt, dateStr, account)  // ignored unless positive; "" = today
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -272,6 +285,7 @@ fun SpendDialog(
     var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
+    var account by rememberEntryAccount(vm)
 
     // v0.9.6: live remaining + overdraft status for the chosen category
     val targetCat = data.category(target)
@@ -333,13 +347,15 @@ fun SpendDialog(
                         fontWeight = FontWeight.Medium
                     )
                 }
+                AccountPicker(data, account, th, tr) { account = it }
                 OutlinedTextField(
                     value = amountStr, onValueChange = { amountStr = it },
                     label = { Text(t(tr,"amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true, colors = otfColors(th),
                     shape = RoundedCornerShape(12.dp),
-                    isError = status == 2
+                    isError = status == 2,
+                    trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
                 when (status) {
                     2 -> Text(t(tr,"over_error"), fontSize = 11.sp, color = kBad)
@@ -364,7 +380,7 @@ fun SpendDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                vm.addExpense(target, amtVal, desc, dateStr)   // ignored unless positive
+                vm.addExpense(target, amtVal, desc, dateStr, account)   // ignored unless positive
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -395,6 +411,7 @@ fun EditExpenseDialog(
     var amountStr by remember { mutableStateOf(expense.amount.toInputString()) }
     var desc      by remember { mutableStateOf(expense.description) }
     var date      by remember { mutableStateOf(expense.date) }
+    var account   by remember { mutableStateOf(expense.accountId) }
     var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
@@ -439,10 +456,12 @@ fun EditExpenseDialog(
                         }
                     }
                 }
+                AccountPicker(data, account, th, tr, extra = data.account(expense.accountId)) { account = it }
                 OutlinedTextField(
                     value = amountStr, onValueChange = { amountStr = it }, label = { Text(t(tr,"amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
+                    singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
+                    trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
                 Text(
                     "${t(tr,"remaining")}: ${remaining.shown(sym)}",
@@ -473,7 +492,7 @@ fun EditExpenseDialog(
                 vm.updateExpense(
                     expense.id, category,
                     Money.parse(amountStr) ?: expense.amount,
-                    desc, date.ifBlank { expense.date }
+                    desc, date.ifBlank { expense.date }, account
                 )
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
@@ -498,6 +517,8 @@ fun EditIncomeDialog(
     var source    by remember { mutableStateOf(income.source) }
     var amountStr by remember { mutableStateOf(income.amount.toInputString()) }
     var date      by remember { mutableStateOf(income.date) }
+    var account   by remember { mutableStateOf(income.accountId) }
+    val data by vm.data.collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -508,10 +529,12 @@ fun EditIncomeDialog(
                     value = source, onValueChange = { source = it }, label = { Text(t(tr,"source")) },
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
                 )
+                AccountPicker(data, account, th, tr, extra = data.account(income.accountId)) { account = it }
                 OutlinedTextField(
                     value = amountStr, onValueChange = { amountStr = it }, label = { Text(t(tr,"amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
+                    singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
+                    trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
                 DateField(
                     value = date, label = t(tr,"date"),
@@ -524,7 +547,7 @@ fun EditIncomeDialog(
                 vm.updateIncome(
                     income.id, source,
                     Money.parse(amountStr) ?: income.amount,
-                    date.ifBlank { income.date }
+                    date.ifBlank { income.date }, account
                 )
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
@@ -585,6 +608,7 @@ fun SplitExpenseDialog(
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
+    var account by rememberEntryAccount(vm)
 
     val amounts = parts.map { Money.parse(it.second) ?: Money.ZERO }
     val total   = Money.sum(amounts)
@@ -613,6 +637,7 @@ fun SplitExpenseDialog(
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
+                AccountPicker(data, account, th, tr) { account = it }
                 parts.forEachIndexed { i, part ->
                     Row(
                         verticalAlignment     = Alignment.CenterVertically,
@@ -729,7 +754,7 @@ fun SplitExpenseDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                vm.addSplitExpense(parts.mapIndexed { i, p -> p.first to amounts[i] }, desc, dateStr)
+                vm.addSplitExpense(parts.mapIndexed { i, p -> p.first to amounts[i] }, desc, dateStr, account)
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },

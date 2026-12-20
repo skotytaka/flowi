@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import app.flowi.domain.budget.BudgetPeriod
+import app.flowi.domain.model.Account
+import app.flowi.ui.accounts.AccountDialog
+import app.flowi.ui.accounts.AccountsBlock
+import app.flowi.ui.accounts.ManageAccountsDialog
 import app.flowi.domain.model.Category
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
@@ -69,6 +73,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     var editCategory   by remember { mutableStateOf<Category?>(null) }
     var deleteCategory by remember { mutableStateOf<Category?>(null) }
     var openSwipeKey   by remember { mutableStateOf<Long?>(null) }   // one swiped-open card at a time
+    var accountDialog  by remember { mutableStateOf<Account?>(null) }
+    var addAccount     by remember { mutableStateOf(false) }
+    var manageAccounts by remember { mutableStateOf(false) }
 
     // v0.9.3: I follows the period filter — this month's / this year's income,
     // or total money for "all time". NI = I - fixed, percents share NI by ratio.
@@ -163,6 +170,14 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                     StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg)
                 }
             }
+        }
+
+        item(key = "accounts") {
+            AccountsBlock(
+                data = ui.data, mainCurrency = ui.currency, th = th, tr = tr,
+                onAdd = { addAccount = true }, onManage = { manageAccounts = true },
+                onEdit = { accountDialog = it },
+            )
         }
 
         item(key = "actions") {
@@ -282,6 +297,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     }
 
     // ── Dialogs ──
+    if (addAccount) AccountDialog(null, vm, ui.currency, lang, th, tr) { addAccount = false }
+    accountDialog?.let { a -> AccountDialog(a, vm, ui.currency, lang, th, tr) { accountDialog = null } }
+    if (manageAccounts) ManageAccountsDialog(vm, ui.currency, th, tr, onEdit = { accountDialog = it }) { manageAccounts = false }
     if (showIncome)   IncomeDialog(vm, lang, tr, th) { showIncome = false }
     if (showCategory) CategoryDialog(null, vm, tr, th, sym) { showCategory = false }
     editCategory?.let { c ->
