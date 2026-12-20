@@ -17,6 +17,16 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 11. **Category names are unique among non-archived categories only.**
 12. Before Phase 3 I propose what the home "total" means once accounts exist.
 
+## Status
+
+| Phase | State | Version |
+|---|---|---|
+| 1a Foundation, data | Done (local commits up to `8c12121`) | 1.0.0-alpha01 |
+| 1b Structure and safety | Done, awaiting the owner's manual check | 1.0.0-alpha02 (versionCode 101) |
+| 2 to 7 | Not started | |
+
+**1b notes.** Room schema stays v1 (no migration needed; alpha01 data is kept as is). Item 2's planned "export old data" button is on a screen shown instead of the app when the `jb_v3` move fails; the app no longer runs on the old data in that case. Charts keep a left-to-right axis in Arabic. Amount fields also accept a comma as decimal separator. Desugaring (item 9) was dropped by decision 7.
+
 ---
 
 ## 1. Current architecture (0.9.7)
@@ -110,10 +120,10 @@ I prefer adding tables when their phase arrives, rather than creating them all n
 
 ## 6. Phase plans
 
-### Phase 1a: Foundation, data (done first, then stop)
+### Phase 1a: Foundation, data (done)
 Rename to `app.flowi`, minSdk 26, toolchain (AGP 9.5.3, Gradle 9.6.0, Kotlin 2.4.21, KSP 2.3.16, Room 2.8.5, compileSdk 37, Robolectric 4.18.1), Room schema v1 with exported schema, `jb_v3` migration and 0.9.7 file import with verification and migration report, tests. During 1a the UI still uses the 0.9.7 in-memory model; a small bridge (`FlowiStorage`) loads it from Room and saves it back in one verified transaction.
 
-### Phase 1b: Foundation, structure and safety
+### Phase 1b: Foundation, structure and safety (done)
 Items 3, 5, 6, 7, 8 below, plus RTL from the app language and moving the budget math to exact Long cents (the 1a characterisation tests are ported and must still pass).
 
 ### Phase 1 item list
