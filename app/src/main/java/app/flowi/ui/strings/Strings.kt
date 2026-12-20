@@ -234,6 +234,9 @@ val kT = mapOf(
         "bio_button"               to "Unlock with fingerprint or face",
         "bio_changed"              to "The fingerprints or faces on this phone changed, so fingerprint/face unlock was turned off. Use your PIN. You can turn it on again in Settings → Security.",
         "bio_turned_on"            to "Fingerprint/face unlock turned on",
+        "hide_recents"             to "Hide content in recent apps",
+        "hide_recents_note"        to "The recent-apps screen shows a blank preview instead of your numbers. On by default when the lock is on.",
+        "hide_recents_note_old"    to "The recent-apps screen shows a blank preview instead of your numbers. On this Android version this also blocks screenshots and screen recording of Flowi. On by default when the lock is on.",
     ),
     "uk" to mapOf(
         "report_title"             to "Дані імпортовано",
@@ -450,6 +453,9 @@ val kT = mapOf(
         "bio_button"               to "Розблокувати відбитком або обличчям",
         "bio_changed"              to "Відбитки пальців або обличчя на цьому телефоні змінилися, тому розблокування відбитком/обличчям вимкнено. Використовуйте PIN-код. Увімкнути знову можна в Налаштування → Безпека.",
         "bio_turned_on"            to "Розблокування відбитком/обличчям увімкнено",
+        "hide_recents"             to "Приховувати вміст у недавніх застосунках",
+        "hide_recents_note"        to "Екран недавніх застосунків показує порожній ескіз замість ваших чисел. Типово увімкнено, коли увімкнено блокування.",
+        "hide_recents_note_old"    to "Екран недавніх застосунків показує порожній ескіз замість ваших чисел. На цій версії Android це також блокує знімки та запис екрана у Flowi. Типово увімкнено, коли увімкнено блокування.",
     ),
     "de" to mapOf(
         "report_title"             to "Daten importiert",
@@ -666,6 +672,9 @@ val kT = mapOf(
         "bio_button"               to "Mit Fingerabdruck oder Gesicht entsperren",
         "bio_changed"              to "Die Fingerabdrücke oder Gesichter auf diesem Telefon haben sich geändert, deshalb wurde die Entsperrung per Fingerabdruck/Gesicht ausgeschaltet. Verwenden Sie Ihre PIN. Sie können sie unter Einstellungen → Sicherheit wieder einschalten.",
         "bio_turned_on"            to "Entsperrung per Fingerabdruck/Gesicht eingeschaltet",
+        "hide_recents"             to "Inhalt in „Zuletzt verwendet“ ausblenden",
+        "hide_recents_note"        to "Die Übersicht der zuletzt verwendeten Apps zeigt eine leere Vorschau statt Ihrer Zahlen. Standardmäßig an, wenn die Sperre an ist.",
+        "hide_recents_note_old"    to "Die Übersicht der zuletzt verwendeten Apps zeigt eine leere Vorschau statt Ihrer Zahlen. Auf dieser Android-Version blockiert das auch Screenshots und Bildschirmaufnahmen von Flowi. Standardmäßig an, wenn die Sperre an ist.",
     ),
     "ar" to mapOf(
         "report_title"             to "تم استيراد البيانات",
@@ -882,6 +891,9 @@ val kT = mapOf(
         "bio_button"               to "الفتح بالبصمة أو الوجه",
         "bio_changed"              to "تغيّرت البصمات أو الوجوه المسجّلة في هذا الهاتف، لذا أُوقف الفتح بالبصمة/الوجه. استخدم رمز PIN. يمكنك تفعيله مجددًا من الإعدادات ← الأمان.",
         "bio_turned_on"            to "تم تفعيل الفتح بالبصمة/الوجه",
+        "hide_recents"             to "إخفاء المحتوى في التطبيقات الأخيرة",
+        "hide_recents_note"        to "تعرض شاشة التطبيقات الأخيرة معاينة فارغة بدل أرقامك. مفعّل افتراضيًا عند تفعيل القفل.",
+        "hide_recents_note_old"    to "تعرض شاشة التطبيقات الأخيرة معاينة فارغة بدل أرقامك. في هذا الإصدار من Android يمنع ذلك أيضًا لقطات الشاشة وتسجيلها في Flowi. مفعّل افتراضيًا عند تفعيل القفل.",
     ),
     "zh" to mapOf(
         "report_title"             to "数据已导入",
@@ -1098,5 +1110,8 @@ val kT = mapOf(
         "bio_button"               to "用指纹或面部解锁",
         "bio_changed"              to "此手机上的指纹或面部已更改，因此指纹/面部解锁已关闭。请使用 PIN。你可以在 设置 → 安全 中重新开启。",
         "bio_turned_on"            to "指纹/面部解锁已开启",
+        "hide_recents"             to "在最近任务中隐藏内容",
+        "hide_recents_note"        to "最近任务界面会显示空白预览，而不是你的数字。开启应用锁时默认开启。",
+        "hide_recents_note_old"    to "最近任务界面会显示空白预览，而不是你的数字。在此 Android 版本上，这也会阻止对 Flowi 截屏和录屏。开启应用锁时默认开启。",
     )
 )

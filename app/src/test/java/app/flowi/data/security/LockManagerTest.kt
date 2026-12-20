@@ -127,4 +127,15 @@ class LockManagerTest {
         assertEquals(PinResult.KeyMissing, lock.unlock("1234"))
         assertEquals(0, lock.lockout.failures)     // not counted as a wrong PIN
     }
+
+    @Test fun `hide in recents follows the lock until the user chooses`() = runBlocking {
+        val lock = process()
+        assertFalse(lock.config.value.hideInRecents)
+        lock.setPin("1234")
+        assertTrue(lock.config.value.hideInRecents)
+        lock.setHideInRecents(false)
+        assertFalse(process().config.value.hideInRecents)
+        lock.disable("1234"); lock.setHideInRecents(true)
+        assertTrue(process().config.value.hideInRecents)
+    }
 }

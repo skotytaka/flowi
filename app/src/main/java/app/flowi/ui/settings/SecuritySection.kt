@@ -27,6 +27,7 @@ import app.flowi.ui.components.SquareSegmented
 import app.flowi.ui.lock.LocalLockManager
 import app.flowi.ui.lock.PinCheckDialog
 import app.flowi.ui.lock.PinSetupDialog
+import app.flowi.ui.lock.RecentsPolicy
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kWarn
@@ -101,6 +102,12 @@ fun SecuritySection(th: AppThemeData, tr: Map<String, String>) {
                 th          = th
             ) { lock.setGrace(LockGrace.of(it)) }
         }
+        Spacer(Modifier.height(8.dp))
+        SwitchRow(
+            t(tr, "hide_recents"),
+            t(tr, if (RecentsPolicy.blocksScreenshots()) "hide_recents_note_old" else "hide_recents_note"),
+            cfg.hideInRecents, th
+        ) { lock.setHideInRecents(it) }
         info?.let { Text(it, fontSize = 12.sp, color = th.accent, modifier = Modifier.padding(top = 6.dp)) }
     }
 

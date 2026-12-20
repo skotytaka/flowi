@@ -44,6 +44,7 @@ import app.flowi.ui.MainViewModel
 import app.flowi.ui.MigrationFailedScreen
 import app.flowi.ui.dialogs.MigrationReportDialog
 import app.flowi.ui.lock.LocalLockManager
+import app.flowi.ui.lock.applyHideInRecents
 import app.flowi.ui.lock.LockScreen
 import app.flowi.ui.lock.rememberLockAwareLauncher
 import app.flowi.ui.strings.kCurrencies
@@ -58,6 +59,9 @@ class MainActivity : FragmentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val lock = (application as FlowiApplication).lock
+        // before the first frame, then on every change
+        applyHideInRecents(lock.config.value.hideInRecents)
+        lifecycleScope.launch { lock.config.collect { applyHideInRecents(it.hideInRecents) } }
         setContent {
             val boot     by main.boot.collectAsStateWithLifecycle()
             val settings by main.settings.collectAsStateWithLifecycle()
