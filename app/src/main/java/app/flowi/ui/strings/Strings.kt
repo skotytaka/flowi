@@ -1,4 +1,4 @@
-package app.flowi
+package app.flowi.ui.strings
 
 // ── Localization ──────────────────────────────────────────────────────────────
 
@@ -18,10 +18,6 @@ val kCurrencies = linkedMapOf(
 // shorthand to grab a translated string, falls back to the key itself if missing
 fun t(tr: Map<String, String>, key: String, fallback: String = key) = tr[key] ?: fallback
 
-// display name for a category key ("__unallocated__" is a virtual bucket)
-fun catDisplay(name: String, tr: Map<String, String>) =
-    if (name == "__unallocated__") t(tr, "unallocated") else name
-
 val kT = mapOf(
     "en" to mapOf(
         "report_title"             to "Data imported",
@@ -33,7 +29,8 @@ val kT = mapOf(
         "report_archived"          to "Deleted categories that still had expenses are kept as archived, so their expenses stay in history: {names}",
         "report_rounded"           to "{n} amounts had more than 2 decimals and were rounded to cents.",
         "report_bad_dates"         to "Some dates could not be read and were kept as they were: {dates}",
-        "migration_failed"         to "Your old data could not be moved safely, so nothing was changed and Flowi keeps using it as before. Please export a backup in Settings. Details: {error}",
+        "migration_failed"         to "Your old data could not be moved safely, so nothing was changed: it is still on this phone. Save it as a file and import it later, or try again. Details: {error}",
+        "export_old_data"          to "Save old data as a file",
         "save_error"               to "Could not save your latest changes.",
         "app_name"                to "Flowi",
         "budget"                  to "Budget",
@@ -156,7 +153,8 @@ val kT = mapOf(
         "report_archived"          to "Видалені категорії, у яких ще були витрати, збережено як архівні, тож їхні витрати лишаються в історії: {names}",
         "report_rounded"           to "Сум із понад 2 знаками після коми: {n}. Їх округлено до копійок.",
         "report_bad_dates"         to "Деякі дати не вдалося прочитати, їх збережено без змін: {dates}",
-        "migration_failed"         to "Старі дані не вдалося безпечно перенести, тому нічого не змінено, і Flowi працює з ними, як раніше. Будь ласка, експортуйте резервну копію в Налаштуваннях. Подробиці: {error}",
+        "migration_failed"         to "Старі дані не вдалося безпечно перенести, тому нічого не змінено: вони й далі на цьому телефоні. Збережіть їх у файл, щоб імпортувати пізніше, або спробуйте ще раз. Подробиці: {error}",
+        "export_old_data"          to "Зберегти старі дані у файл",
         "save_error"               to "Не вдалося зберегти останні зміни.",
         "app_name"                to "Flowi",
         "budget"                  to "Бюджет",
@@ -279,7 +277,8 @@ val kT = mapOf(
         "report_archived"          to "Gelöschte Kategorien, die noch Ausgaben hatten, bleiben archiviert, damit ihre Ausgaben im Verlauf bleiben: {names}",
         "report_rounded"           to "{n} Beträge hatten mehr als 2 Nachkommastellen und wurden auf Cent gerundet.",
         "report_bad_dates"         to "Einige Datumsangaben konnten nicht gelesen werden und blieben unverändert: {dates}",
-        "migration_failed"         to "Deine alten Daten konnten nicht sicher übertragen werden. Es wurde nichts geändert, Flowi nutzt sie weiter wie bisher. Bitte exportiere eine Sicherung in den Einstellungen. Details: {error}",
+        "migration_failed"         to "Deine alten Daten konnten nicht sicher übertragen werden. Es wurde nichts geändert, sie sind weiter auf diesem Telefon. Speichere sie als Datei und importiere sie später, oder versuche es erneut. Details: {error}",
+        "export_old_data"          to "Alte Daten als Datei speichern",
         "save_error"               to "Deine letzten Änderungen konnten nicht gespeichert werden.",
         "app_name"                to "Flowi",
         "budget"                  to "Budget",
@@ -402,7 +401,8 @@ val kT = mapOf(
         "report_archived"          to "الفئات المحذوفة التي ما زالت لها مصروفات محفوظة كمؤرشفة، لتبقى مصروفاتها في السجل: {names}",
         "report_rounded"           to "{n} مبلغ كان فيه أكثر من منزلتين عشريتين وتم تقريبه إلى السنت.",
         "report_bad_dates"         to "تعذرت قراءة بعض التواريخ فبقيت كما هي: {dates}",
-        "migration_failed"         to "تعذر نقل بياناتك القديمة بأمان، لذلك لم يتغير شيء ويستمر Flowi في استخدامها كما كان. يرجى تصدير نسخة احتياطية من الإعدادات. التفاصيل: {error}",
+        "migration_failed"         to "تعذر نقل بياناتك القديمة بأمان، لذلك لم يتغير شيء وما زالت على هذا الهاتف. احفظها في ملف لاستيرادها لاحقًا، أو حاول مرة أخرى. التفاصيل: {error}",
+        "export_old_data"          to "حفظ البيانات القديمة في ملف",
         "save_error"               to "تعذر حفظ آخر تغييراتك.",
         "app_name"                to "Flowi",
         "budget"                  to "الميزانية",
@@ -525,7 +525,8 @@ val kT = mapOf(
         "report_archived"          to "仍有支出的已删除类别已作为归档保留，其支出仍保留在历史中：{names}",
         "report_rounded"           to "有 {n} 个金额超过两位小数，已四舍五入到分。",
         "report_bad_dates"         to "部分日期无法读取，已原样保留：{dates}",
-        "migration_failed"         to "无法安全迁移旧数据，因此未做任何更改，Flowi 将照常使用旧数据。请在设置中导出备份。详情：{error}",
+        "migration_failed"         to "无法安全迁移旧数据，因此未做任何更改，数据仍在此手机上。请将其保存为文件以便稍后导入，或重试。详情：{error}",
+        "export_old_data"          to "将旧数据保存为文件",
         "save_error"               to "无法保存最近的更改。",
         "app_name"                to "Flowi",
         "budget"                  to "预算",

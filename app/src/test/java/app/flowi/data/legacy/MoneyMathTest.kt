@@ -1,4 +1,4 @@
-package app.flowi.domain
+package app.flowi.data.legacy
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse

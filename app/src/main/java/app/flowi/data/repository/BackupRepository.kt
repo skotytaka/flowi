@@ -1,0 +1,142 @@
+package app.flowi.data.repository
+
+import android.content.SharedPreferences
+import androidx.room.withTransaction
+import app.flowi.data.backup.BackupFormat
+import app.flowi.data.backup.DataSnapshot
+import app.flowi.data.db.FlowiDatabase
+import app.flowi.data.db.SettingEntity
+import app.flowi.data.db.SettingKeys
+import app.flowi.data.legacy.LegacyData
+import app.flowi.data.legacy.MigrationReport
+import app.flowi.data.legacy.StoragePlanner
+import app.flowi.domain.model.TxnType
+import org.json.JSONObject
+import java.time.Clock
+
+/** The database content did not match what was written. Nothing was committed. */
+class VerificationException(message: String) : IllegalStateException(message)
+
+/**
+ * Imports and exports. Every import replaces all data in one transaction that
+ * is read back and verified before it commits; if anything differs, nothing
+ * changes.
+ */
+class BackupRepository(
+    private val db: FlowiDatabase,
+    private val settings: SettingsRepository,
+    private val appVersion: String,
+    private val clock: Clock = Clock.systemDefaultZone(),
+) {
+    private val categories get() = db.categoryDao()
+    private val txns get() = db.txnDao()
+
+    // ── Export ──
+
+    /** All data as rows, with the data settings. */
+    suspend fun snapshot(): DataSnapshot = db.withTransaction {
+        val s = db.settingDao().all().associate { it.key to it.value }.filterKeys { it in SettingKeys.DATA_KEYS }
+        DataSnapshot(categories.all(), txns.all(), s)
+    }
+
+    /** New-format backup (version 2), without secrets. */
+    suspend fun exportJson(): String = BackupFormat.write(snapshot(), appVersion, clock.instant())
+
+    // ── Import ──
+
+    /**
+     * Import a backup file: the new format, or a 0.9.x (or 1.0.0-alpha01) file.
+     * Replaces everything; returns the report. Throws if the file cannot be
+     * read or verification fails; then the database is unchanged.
+     */
+    suspend fun importJson(text: String): MigrationReport {
+        val json = JSONObject(text)
+        return if (BackupFormat.isFlowiBackup(json)) {
+            val snap = BackupFormat.read(json)
+            replaceAll(snap)
+            markMigrated()
+            MigrationReport.forSnapshot(snap)
+        } else {
+            importLegacyJson(text)
+        }
+    }
+
+    /** Reads and checks a backup without writing anything. Throws if it cannot be imported. */
+    fun check(text: String) {
+        val json = JSONObject(text)
+        if (BackupFormat.isFlowiBackup(json)) BackupFormat.read(json).validate()
+        else StoragePlanner.plan(LegacyData.fromJson(text)).toSnapshot().validate()
+    }
+
+    /** A 0.9.x file: verified, entries are the source of truth, the report lists every difference. */
+    suspend fun importLegacyJson(json: String): MigrationReport {
+        val source = LegacyData.fromJson(json)
+        val plan = StoragePlanner.plan(source)
+        db.withTransaction {
+            replaceAll(plan.toSnapshot())
+            // keep the current key if the file has none
+            if (plan.apiKey.isNotBlank()) settings.setApiKey(plan.apiKey)
+        }
+        markMigrated()
+        return MigrationReport.build(source, plan)
+    }
+
+    /**
+     * Replace all categories, entries and data settings with [snap], verify and
+     * commit. Other settings (API key, auto-backup setup) are kept.
+     */
+    suspend fun replaceAll(snap: DataSnapshot) {
+        snap.validate()
+        db.withTransaction {
+            txns.deleteAll()
+            categories.deleteAll()
+            categories.insertAll(snap.categories)
+            txns.insertAll(snap.txns)
+            db.settingDao().putAll(snap.settings.filterKeys { it in SettingKeys.DATA_KEYS }.map { (k, v) -> SettingEntity(k, v) })
+            verify(snap)
+        }
+    }
+
+    /** Read back and compare counts and totals. Runs inside the transaction. */
+    private suspend fun verify(snap: DataSnapshot) {
+        fun check(ok: Boolean, what: String) { if (!ok) throw VerificationException(what) }
+        check(txns.count(TxnType.INCOME.key) == snap.incomeCount, "income count")
+        check(txns.count(TxnType.EXPENSE.key) == snap.expenseCount, "expense count")
+        check(txns.sum(TxnType.INCOME.key) == snap.incomeTotal, "income total")
+        check(categories.countActive() == snap.activeCategoryCount, "category count")
+        val actual = txns.expenseSumsByCategory().associate { it.categoryId to it.total }
+        check(actual == snap.expenseTotalsByCategory(), "expense totals per category")
+        val pct = categories.all().filter { !it.isUnallocated && it.archivedAt == 0L }.sumOf { it.valueBps ?: 0 }
+        check(pct == snap.activePercentBps, "percent sum")
+        check(categories.unallocated() != null, "unallocated category")
+    }
+
+    // ── One-time move of the 0.9.7 SharedPreferences data ──
+
+    /**
+     * One-time move of the 0.9.7 SharedPreferences blob (jb_v3/data) into Room.
+     * The old data is removed only after the database content was verified.
+     * Returns the report, or null when there was nothing to migrate.
+     */
+    suspend fun migrateLegacyPrefs(prefs: SharedPreferences): MigrationReport? {
+        if (settings.get(SettingKeys.LEGACY_MIGRATION_DONE) != null) return null
+        val json = prefs.getString(LEGACY_PREFS_KEY, null)
+        if (json == null) { markMigrated(); return null }
+        val report = importLegacyJson(json)          // throws → old data kept
+        settings.put(SettingKeys.PENDING_MIGRATION_REPORT, report.toJson())
+        check(prefs.edit().remove(LEGACY_PREFS_KEY).commit()) { "could not remove legacy data" }
+        return report
+    }
+
+    private suspend fun markMigrated() = settings.put(SettingKeys.LEGACY_MIGRATION_DONE, "1")
+
+    suspend fun pendingReport(): MigrationReport? =
+        settings.get(SettingKeys.PENDING_MIGRATION_REPORT)?.let { runCatching { MigrationReport.fromJson(it) }.getOrNull() }
+
+    suspend fun clearPendingReport() = settings.remove(SettingKeys.PENDING_MIGRATION_REPORT)
+
+    companion object {
+        const val LEGACY_PREFS_FILE = "jb_v3"
+        const val LEGACY_PREFS_KEY = "data"
+    }
+}

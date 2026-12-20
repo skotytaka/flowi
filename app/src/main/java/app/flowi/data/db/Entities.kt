@@ -14,24 +14,6 @@ import androidx.room.PrimaryKey
  * malformed date from an old backup can be kept verbatim instead of being lost.
  */
 
-object CategoryMode {
-    const val PERCENTAGE = "percentage"
-    const val MONTHLY = "monthly"
-    const val ANNUAL = "annual"
-    /** Only used by the Unallocated row. */
-    const val UNALLOCATED = "unallocated"
-}
-
-object CategoryKind {
-    const val SPENDING = "spending"
-    const val SAVING = "saving"
-}
-
-object TxnType {
-    const val EXPENSE = "EXPENSE"
-    const val INCOME = "INCOME"
-}
-
 /**
  * A budget category.
  *
@@ -49,15 +31,15 @@ object TxnType {
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
     val name: String,
-    /** One of [CategoryMode]. */
+    /** One of [app.flowi.domain.model.CategoryMode] keys. */
     val mode: String,
     /** Percent in basis points, set only when mode = percentage. */
     @ColumnInfo(name = "value_bps") val valueBps: Int? = null,
     /** Fixed amount in cents, set only when mode = monthly or annual. */
     @ColumnInfo(name = "value_minor") val valueMinor: Long? = null,
     val overdraft: Boolean = false,
-    /** One of [CategoryKind]. */
-    val kind: String = CategoryKind.SPENDING,
+    /** One of [app.flowi.domain.model.CategoryKind] keys. */
+    val kind: String = "spending",
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
     @ColumnInfo(name = "is_unallocated") val isUnallocated: Boolean = false,
     /** 0 = active; otherwise a unique value (epoch millis, or a sequence for imported rows). */
@@ -84,7 +66,7 @@ data class CategoryEntity(
 )
 data class TxnEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
-    /** One of [TxnType]. */
+    /** One of [app.flowi.domain.model.TxnType] keys. */
     val type: String,
     @ColumnInfo(name = "category_id") val categoryId: Long? = null,
     /** Income source; empty for expenses. */
@@ -112,9 +94,23 @@ object SettingKeys {
     const val CURRENCY = "currency"
     const val MONTH_RESET_DAY = "month_reset_day"
     const val AI_PROVIDER = "ai_provider"
-    const val AI_API_KEY = "ai_api_key"            // encrypted in Phase 1b
+    /** Plain-text API key written by 1.0.0-alpha01. Moved to [AI_API_KEY_ENC] at startup. */
+    const val AI_API_KEY = "ai_api_key"
+    /** API key encrypted with the Keystore ("v1:" + base64(iv || ciphertext)). */
+    const val AI_API_KEY_ENC = "ai_api_key_enc"
     /** Set once the 0.9.7 SharedPreferences data was migrated (or found absent). */
     const val LEGACY_MIGRATION_DONE = "legacy_migration_done"
     /** JSON of the last migration/import report, shown once and then cleared. */
     const val PENDING_MIGRATION_REPORT = "pending_migration_report"
+
+    // Automatic backup (device-specific: never exported)
+    const val AUTO_BACKUP_FREQUENCY = "auto_backup_frequency"      // off | weekly | monthly
+    const val AUTO_BACKUP_TREE_URI = "auto_backup_tree_uri"
+    const val AUTO_BACKUP_KEEP = "auto_backup_keep"
+    const val AUTO_BACKUP_PASSWORD_ENC = "auto_backup_password_enc"
+    const val AUTO_BACKUP_LAST_SUCCESS = "auto_backup_last_success" // epoch millis
+    const val AUTO_BACKUP_LAST_ERROR = "auto_backup_last_error"     // message key or text
+
+    /** Settings that belong to the user's data and travel in backups. */
+    val DATA_KEYS = listOf(LANGUAGE, THEME, CURRENCY, MONTH_RESET_DAY, AI_PROVIDER)
 }

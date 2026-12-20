@@ -1,0 +1,69 @@
+package app.flowi.ui
+
+import android.content.Context
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.flowi.AppContainer
+import app.flowi.data.legacy.MigrationReport
+import app.flowi.data.repository.BackupRepository
+import app.flowi.domain.model.AppSettings
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** Startup state of the app. */
+sealed interface Boot {
+    data object Loading : Boot
+    data object Ready : Boot
+    /**
+     * The 0.9.7 data could not be moved safely. It stays where it is, untouched;
+     * the user can export it or try again. Nothing is written to the database.
+     */
+    data class MigrationFailed(val error: String) : Boot
+}
+
+/** App-wide state: startup, settings (theme, language, currency) and the one-time report. */
+class MainViewModel(private val c: AppContainer) : ViewModel() {
+
+    private val _boot = MutableStateFlow<Boot>(Boot.Loading)
+    val boot: StateFlow<Boot> = _boot.asStateFlow()
+
+    val settings: StateFlow<AppSettings?> =
+        c.settings.observe().stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private val _report = MutableStateFlow<MigrationReport?>(null)
+    val report: StateFlow<MigrationReport?> = _report.asStateFlow()
+
+    init { start() }
+
+    fun start() {
+        _boot.value = Boot.Loading
+        viewModelScope.launch(Dispatchers.IO) {
+            val prefs = c.appContext.getSharedPreferences(BackupRepository.LEGACY_PREFS_FILE, Context.MODE_PRIVATE)
+            val error = runCatching { c.backup.migrateLegacyPrefs(prefs) }.exceptionOrNull()
+            if (error != null) {
+                Log.e("Flowi", "Legacy migration failed; keeping old data", error)
+                _boot.value = Boot.MigrationFailed(error.message ?: error.javaClass.simpleName)
+                return@launch
+            }
+            c.budget.ensureUnallocated()
+            _report.value = c.backup.pendingReport()
+            _boot.value = Boot.Ready
+        }
+    }
+
+    fun dismissReport() {
+        _report.value = null
+        viewModelScope.launch(Dispatchers.IO) { c.backup.clearPendingReport() }
+    }
+
+    /** The untouched 0.9.7 data, for "export old data" after a failed migration. */
+    fun legacyJson(): String? =
+        c.appContext.getSharedPreferences(BackupRepository.LEGACY_PREFS_FILE, Context.MODE_PRIVATE)
+            .getString(BackupRepository.LEGACY_PREFS_KEY, null)
+}

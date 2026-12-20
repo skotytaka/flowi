@@ -1,4 +1,4 @@
-package app.flowi.domain
+package app.flowi.data.legacy
 
 import java.math.BigDecimal
 import java.math.RoundingMode

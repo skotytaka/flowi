@@ -1,8 +1,27 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package app.flowi
+package app.flowi.ui.dialogs
 
 import androidx.compose.foundation.background
+import app.flowi.domain.budget.BudgetCalculator
+import app.flowi.domain.budget.BudgetPeriod
+import app.flowi.domain.model.Category
+import app.flowi.domain.model.CategoryKind
+import app.flowi.domain.model.CategoryMode
+import app.flowi.domain.model.Money
+import app.flowi.domain.model.Percent
+import app.flowi.domain.model.Txn
+import app.flowi.ui.budget.BudgetViewModel
+import app.flowi.ui.components.DateField
+import app.flowi.ui.components.SquareSegmented
+import app.flowi.ui.components.shakeOnTrigger
+import app.flowi.ui.strings.t
+import app.flowi.ui.theme.AppThemeData
+import app.flowi.ui.theme.kBad
+import app.flowi.ui.theme.kWarn
+import app.flowi.ui.theme.otfColors
+import app.flowi.ui.theme.spendStatusColor
+import java.math.BigDecimal
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -26,14 +45,34 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 // ── Dialogs ───────────────────────────────────────────────────────────────────
-// Every dialog owns its inputs and commits changes through the AppState
-// mutation functions in Models.kt. v0.9: dates are picked with the calendar
+// Every dialog owns its inputs and commits changes through BudgetViewModel;
+// amounts are parsed straight into exact cents. v0.9: dates are picked with the calendar
 // (DateField), never typed; the category mode selector is the new square
 // segmented control; the quick-add expense dialog lists categories in the
 // user's own order and preselects the top one.
 
+/** Display name of a category; the Unallocated row is shown translated. */
+fun catDisplay(c: Category?, tr: Map<String, String>): String =
+    when {
+        c == null        -> "?"
+        c.isUnallocated  -> t(tr, "unallocated")
+        else             -> c.name
+    }
+
+/**
+ * Categories an expense can go to: active ones in the user's order, plus
+ * Unallocated when it has money (or when there are no categories at all).
+ */
+fun spendOptions(vm: BudgetViewModel): List<Category> {
+    val data = vm.data.value
+    val named = data.active
+    val unalloc = data.unallocated
+    val unallocAll = vm.summary(BudgetPeriod.ALL).unallocated?.allocated ?: Money.ZERO
+    return if (unalloc != null && (unallocAll.isPositive || named.isEmpty())) named + unalloc else named
+}
+
 @Composable
-fun IncomeDialog(state: AppState, tr: Map<String, String>, th: AppThemeData, onDismiss: () -> Unit) {
+fun IncomeDialog(vm: BudgetViewModel, lang: String, tr: Map<String, String>, th: AppThemeData, onDismiss: () -> Unit) {
     var source    by remember { mutableStateOf("") }
     var amountStr by remember { mutableStateOf("") }
     var dateStr   by remember { mutableStateOf("") }          // "" = today
@@ -57,14 +96,14 @@ fun IncomeDialog(state: AppState, tr: Map<String, String>, th: AppThemeData, onD
                 )
                 DateField(
                     value = dateStr, label = t(tr,"date"),
-                    langCode = state.language, th = th, tr = tr
+                    langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
             }
         },
         confirmButton = {
             TextButton(onClick = {
-                val amt = amountStr.toDoubleOrNull() ?: 0.0
-                state.recordIncome(source, amt, dateStr)   // recordIncome normalizes "" -> today
+                val amt = Money.parse(amountStr) ?: Money.ZERO
+                vm.addIncome(source, amt, dateStr)          // ignored unless positive; "" = today
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -76,22 +115,29 @@ fun IncomeDialog(state: AppState, tr: Map<String, String>, th: AppThemeData, onD
     )
 }
 
-/** Create a category, or edit an existing one when [editName] is given. */
+/** Create a category, or edit [existing]. */
 @Composable
 fun CategoryDialog(
-    editName: String?,
-    state: AppState,
+    existing: Category?,
+    vm: BudgetViewModel,
     tr: Map<String, String>,
     th: AppThemeData,
     sym: String,
     onDismiss: () -> Unit
 ) {
-    val existing = editName?.let { state.categories[it] }
     var name      by remember { mutableStateOf(existing?.name ?: "") }
-    var valueStr  by remember { mutableStateOf(existing?.value?.toString() ?: "") }
-    var mode      by remember { mutableStateOf(existing?.mode ?: "percentage") }
+    var valueStr  by remember {
+        mutableStateOf(
+            when {
+                existing == null                              -> ""
+                existing.mode == CategoryMode.PERCENTAGE      -> Percent.format(existing.valueBps)
+                else                                          -> existing.fixedAmount.toInputString()
+            }
+        )
+    }
+    var mode      by remember { mutableStateOf(existing?.mode?.key ?: "percentage") }
     var overdraft by remember { mutableStateOf(existing?.overdraft ?: false) }
-    var kind      by remember { mutableStateOf(existing?.kind ?: "spending") }   // v0.9.2
+    var kind      by remember { mutableStateOf(existing?.kind?.key ?: "spending") }   // v0.9.2
     var pctError  by remember { mutableStateOf(false) }                           // v0.9.5
     var shakeTick by remember { mutableIntStateOf(0) }                             // v0.9.6
     val haptic = LocalHapticFeedback.current
@@ -100,7 +146,7 @@ fun CategoryDialog(
         onDismissRequest = onDismiss,
         title  = {
             Text(
-                if (editName != null) t(tr,"edit_category") else t(tr,"add_category"),
+                if (existing != null) t(tr,"edit_category") else t(tr,"add_category"),
                 color = th.fg, fontWeight = FontWeight.Bold
             )
         },
@@ -157,9 +203,10 @@ fun CategoryDialog(
                     }
                 )
                 if (pctError) {
-                    val left = (100.0 - state.percentSumExcluding(editName)).coerceAtLeast(0.0)
+                    val usedBps = BudgetCalculator.percentSumExcluding(vm.data.value.categories, existing?.id)
+                    val left = (Percent.FULL_BPS - usedBps).coerceAtLeast(0)
                     Text(
-                        t(tr,"pct_limit_error").replace("{left}", left.money()),
+                        t(tr,"pct_limit_error").replace("{left}", "%.2f".format(BigDecimal.valueOf(left.toLong(), 2))),
                         fontSize = 11.sp, color = kBad
                     )
                 }
@@ -175,15 +222,18 @@ fun CategoryDialog(
         },
         confirmButton  = {
             TextButton(onClick = {
-                val v = valueStr.toDoubleOrNull() ?: 0.0
-                // v0.9.5: hard 100% ceiling for percentage categories
-                if (mode == "percentage" && v + state.percentSumExcluding(editName) > 100.0 + 1e-6) {
+                val m = CategoryMode.of(mode)
+                val bps = if (m == CategoryMode.PERCENTAGE) Percent.parseBps(valueStr) ?: 0 else 0
+                val fixed = if (m.isFixed) Money.parse(valueStr) ?: Money.ZERO else Money.ZERO
+                // v0.9.5: hard 100% ceiling for percentage categories (exact, in basis points)
+                if (m == CategoryMode.PERCENTAGE &&
+                    !BudgetCalculator.fitsPercentCap(vm.data.value.categories, existing?.id, bps)) {
                     pctError = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                state.upsertCategory(editName, name.trim(), v, mode, overdraft, kind)
+                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind))
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -202,20 +252,19 @@ fun CategoryDialog(
  */
 @Composable
 fun SpendDialog(
-    fixedTarget: String?,
-    state: AppState,
+    fixedTarget: Long?,
+    vm: BudgetViewModel,
+    lang: String,
     tr: Map<String, String>,
     th: AppThemeData,
     sym: String,
-    period: String = "all",      // v0.9.3: limits follow the Budget screen filter
+    period: BudgetPeriod = BudgetPeriod.ALL,      // v0.9.3: limits follow the Budget screen filter
     onDismiss: () -> Unit
 ) {
-    val options = remember {
-        val named = state.orderedCategoryNames()
-        val unallocAll = computeUnallocatedFor(state.categories, state.totalMoney, "all")
-        if (unallocAll > 0 || named.isEmpty()) named + "__unallocated__" else named
-    }
-    var target    by remember { mutableStateOf(fixedTarget ?: options.first()) }
+    val data by vm.data.collectAsState()
+    val options = remember { spendOptions(vm) }
+    if (fixedTarget == null && options.isEmpty()) { LaunchedEffect(Unit) { onDismiss() }; return }
+    var target    by remember { mutableStateOf(fixedTarget ?: options.first().id) }
     var amountStr by remember { mutableStateOf("") }
     var desc      by remember { mutableStateOf("") }
     var dateStr   by remember { mutableStateOf("") }          // "" = today
@@ -224,18 +273,17 @@ fun SpendDialog(
     val haptic = LocalHapticFeedback.current
 
     // v0.9.6: live remaining + overdraft status for the chosen category
-    val remaining = state.remainingFor(target, period)
-    val maxAmt    = remaining.coerceAtLeast(0.0)
-    val amtVal    = amountStr.toDoubleOrNull() ?: 0.0
-    val odOn      = if (target == "__unallocated__") false
-                    else state.categories[target]?.overdraft ?: false
-    val status    = spendStatus(remaining, amtVal, odOn)
+    val targetCat = data.category(target)
+    val remaining = remember(data, target, period) { vm.summary(period).remaining(target) }
+    val amtVal    = Money.parse(amountStr) ?: Money.ZERO
+    val odOn      = targetCat?.let { !it.isUnallocated && it.overdraft } ?: false
+    val status    = BudgetCalculator.spendStatus(remaining, amtVal, odOn)
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title  = {
             Text(
-                "${t(tr,"spend_from")}: ${catDisplay(target, tr)}",
+                "${t(tr,"spend_from")}: ${catDisplay(targetCat, tr)}",
                 color = th.fg, fontWeight = FontWeight.Bold
             )
         },
@@ -248,7 +296,7 @@ fun SpendDialog(
                 if (fixedTarget == null) {
                     Box {
                         OutlinedTextField(
-                            value = catDisplay(target, tr), onValueChange = {},
+                            value = catDisplay(targetCat, tr), onValueChange = {},
                             label = { Text(t(tr,"category")) },
                             readOnly = true, singleLine = true, colors = otfColors(th),
                             shape = RoundedCornerShape(12.dp),
@@ -265,7 +313,7 @@ fun SpendDialog(
                             options.forEach { cat ->
                                 DropdownMenuItem(
                                     text    = { Text(catDisplay(cat, tr), color = th.fg) },
-                                    onClick = { target = cat; expanded = false }
+                                    onClick = { target = cat.id; expanded = false }
                                 )
                             }
                         }
@@ -278,7 +326,7 @@ fun SpendDialog(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        "${t(tr,"remaining")}: ${remaining.money()} $sym",
+                        "${t(tr,"remaining")}: ${remaining.format()} $sym",
                         fontSize = 12.sp,
                         color    = spendStatusColor(status, th),
                         fontWeight = FontWeight.Medium
@@ -304,7 +352,7 @@ fun SpendDialog(
                 )
                 DateField(
                     value = dateStr, label = t(tr,"date"),
-                    langCode = state.language, th = th, tr = tr
+                    langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
             }
         },
@@ -315,7 +363,7 @@ fun SpendDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                state.recordExpense(target, amountStr.toDoubleOrNull() ?: 0.0, desc, dateStr)
+                vm.addExpense(target, amtVal, desc, dateStr)   // ignored unless positive
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -329,23 +377,21 @@ fun SpendDialog(
 
 @Composable
 fun EditExpenseDialog(
-    idx: Int,
-    state: AppState,
+    expense: Txn,
+    vm: BudgetViewModel,
+    lang: String,
     tr: Map<String, String>,
     th: AppThemeData,
     sym: String,
     onDismiss: () -> Unit
 ) {
-    val expense = state.expenses.getOrNull(idx)
-    if (expense == null) {           // index no longer valid — close safely
-        LaunchedEffect(Unit) { onDismiss() }
-        return
-    }
+    val data by vm.data.collectAsState()
     val cats = remember {
-        (state.orderedCategoryNames() + expense.category).distinct()
+        val d = vm.data.value
+        (d.active + listOfNotNull(d.unallocated, d.category(expense.categoryId))).distinctBy { it.id }
     }
-    var category  by remember { mutableStateOf(expense.category) }
-    var amountStr by remember { mutableStateOf(expense.amount.toString()) }
+    var category  by remember { mutableStateOf(expense.categoryId ?: cats.first().id) }
+    var amountStr by remember { mutableStateOf(expense.amount.toInputString()) }
     var desc      by remember { mutableStateOf(expense.description) }
     var date      by remember { mutableStateOf(expense.date) }
     var expanded  by remember { mutableStateOf(false) }
@@ -353,12 +399,12 @@ fun EditExpenseDialog(
     val haptic = LocalHapticFeedback.current
 
     // v0.9.6: overdraft check — the original amount returns to the pool first
-    val remaining = state.remainingFor(category, "all") +
-        (if (category == expense.category) expense.amount else 0.0)
-    val amtVal = amountStr.toDoubleOrNull() ?: 0.0
-    val odOn   = if (category == "__unallocated__") false
-                 else state.categories[category]?.overdraft ?: false
-    val status = spendStatus(remaining, amtVal, odOn)
+    val categoryRow = data.category(category)
+    val remaining = remember(data, category) { vm.summary(BudgetPeriod.ALL).remaining(category) } +
+        (if (category == expense.categoryId) expense.amount else Money.ZERO)
+    val amtVal = Money.parse(amountStr) ?: Money.ZERO
+    val odOn   = categoryRow?.let { !it.isUnallocated && it.overdraft } ?: false
+    val status = BudgetCalculator.spendStatus(remaining, amtVal, odOn)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -370,7 +416,7 @@ fun EditExpenseDialog(
             ) {
                 Box {
                     OutlinedTextField(
-                        value = catDisplay(category, tr), onValueChange = {},
+                        value = catDisplay(categoryRow, tr), onValueChange = {},
                         label = { Text(t(tr,"category")) },
                         readOnly = true, singleLine = true, colors = otfColors(th),
                         shape = RoundedCornerShape(12.dp),
@@ -387,7 +433,7 @@ fun EditExpenseDialog(
                         cats.forEach { cat ->
                             DropdownMenuItem(
                                 text    = { Text(catDisplay(cat, tr), color = th.fg) },
-                                onClick = { category = cat; expanded = false }
+                                onClick = { category = cat.id; expanded = false }
                             )
                         }
                     }
@@ -398,7 +444,7 @@ fun EditExpenseDialog(
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
                 )
                 Text(
-                    "${t(tr,"remaining")}: ${remaining.money()} $sym",
+                    "${t(tr,"remaining")}: ${remaining.format()} $sym",
                     fontSize = 11.sp,
                     color = if (status == 0) th.fg.copy(alpha = 0.45f) else spendStatusColor(status, th)
                 )
@@ -412,7 +458,7 @@ fun EditExpenseDialog(
                 )
                 DateField(
                     value = date, label = t(tr,"date"),
-                    langCode = state.language, th = th, tr = tr
+                    langCode = lang, th = th, tr = tr
                 ) { date = it }
             }
         },
@@ -423,9 +469,9 @@ fun EditExpenseDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                state.updateExpense(
-                    idx, category,
-                    amountStr.toDoubleOrNull() ?: expense.amount,
+                vm.updateExpense(
+                    expense.id, category,
+                    Money.parse(amountStr) ?: expense.amount,
                     desc, date.ifBlank { expense.date }
                 )
                 onDismiss()
@@ -441,19 +487,15 @@ fun EditExpenseDialog(
 
 @Composable
 fun EditIncomeDialog(
-    idx: Int,
-    state: AppState,
+    income: Txn,
+    vm: BudgetViewModel,
+    lang: String,
     tr: Map<String, String>,
     th: AppThemeData,
     onDismiss: () -> Unit
 ) {
-    val income = state.incomes.getOrNull(idx)
-    if (income == null) {            // index no longer valid — close safely
-        LaunchedEffect(Unit) { onDismiss() }
-        return
-    }
     var source    by remember { mutableStateOf(income.source) }
-    var amountStr by remember { mutableStateOf(income.amount.toString()) }
+    var amountStr by remember { mutableStateOf(income.amount.toInputString()) }
     var date      by remember { mutableStateOf(income.date) }
 
     AlertDialog(
@@ -472,15 +514,15 @@ fun EditIncomeDialog(
                 )
                 DateField(
                     value = date, label = t(tr,"date"),
-                    langCode = state.language, th = th, tr = tr
+                    langCode = lang, th = th, tr = tr
                 ) { date = it }
             }
         },
         confirmButton  = {
             TextButton(onClick = {
-                state.updateIncome(
-                    idx, source,
-                    amountStr.toDoubleOrNull() ?: income.amount,
+                vm.updateIncome(
+                    income.id, source,
+                    Money.parse(amountStr) ?: income.amount,
                     date.ifBlank { income.date }
                 )
                 onDismiss()
@@ -520,22 +562,21 @@ fun ConfirmDialog(message: String, tr: Map<String, String>, th: AppThemeData, on
  */
 @Composable
 fun SplitExpenseDialog(
-    state: AppState,
+    vm: BudgetViewModel,
+    lang: String,
     tr: Map<String, String>,
     th: AppThemeData,
     sym: String,
     onDismiss: () -> Unit
 ) {
-    val unallocAlloc = computeUnallocatedFor(state.categories, state.totalMoney, "all")
-    val options = remember {
-        val named = state.orderedCategoryNames()
-        if (unallocAlloc > 0 || named.isEmpty()) named + "__unallocated__" else named
-    }
-    // part = category to amount-text
+    val data by vm.data.collectAsState()
+    val options = remember { spendOptions(vm) }
+    if (options.isEmpty()) { LaunchedEffect(Unit) { onDismiss() }; return }
+    // part = category id to amount-text
     val parts = remember {
         mutableStateListOf(
-            options.first() to "",
-            options.getOrElse(1) { options.first() } to ""
+            options.first().id to "",
+            options.getOrElse(1) { options.first() }.id to ""
         )
     }
     var desc    by remember { mutableStateOf("") }
@@ -544,17 +585,18 @@ fun SplitExpenseDialog(
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
 
-    val amounts = parts.map { it.second.toDoubleOrNull() ?: 0.0 }
-    val total   = amounts.sum()
+    val amounts = parts.map { Money.parse(it.second) ?: Money.ZERO }
+    val total   = Money.sum(amounts)
 
     // v0.9.6: remaining per category; parts hitting the SAME category are summed
+    val summaryAll = remember(data) { vm.summary(BudgetPeriod.ALL) }
     val remainingByCat = parts.map { it.first }.distinct()
-        .associateWith { state.remainingFor(it, "all") }
+        .associateWith { summaryAll.remaining(it) }
     val enteredByCat = parts.groupBy { it.first }
-        .mapValues { (_, l) -> l.sumOf { it.second.toDoubleOrNull() ?: 0.0 } }
-    fun statusOf(cat: String): Int {
-        val od = if (cat == "__unallocated__") false else state.categories[cat]?.overdraft ?: false
-        return spendStatus(remainingByCat[cat] ?: 0.0, enteredByCat[cat] ?: 0.0, od)
+        .mapValues { (_, l) -> Money.sum(l.map { Money.parse(it.second) ?: Money.ZERO }) }
+    fun statusOf(cat: Long): Int {
+        val od = data.category(cat)?.let { !it.isUnallocated && it.overdraft } ?: false
+        return BudgetCalculator.spendStatus(remainingByCat[cat] ?: Money.ZERO, enteredByCat[cat] ?: Money.ZERO, od)
     }
     // One status per category per recomposition — the rows below just look it up
     val statusByCat = remainingByCat.keys.associateWith { statusOf(it) }
@@ -588,7 +630,7 @@ fun SplitExpenseDialog(
                                 verticalAlignment     = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    catDisplay(part.first, tr),
+                                    catDisplay(data.category(part.first), tr),
                                     color = th.fg, fontSize = 13.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -603,13 +645,13 @@ fun SplitExpenseDialog(
                                 options.forEach { cat ->
                                     DropdownMenuItem(
                                         text    = { Text(catDisplay(cat, tr), color = th.fg) },
-                                        onClick = { parts[i] = cat to parts[i].second; menuFor = null }
+                                        onClick = { parts[i] = cat.id to parts[i].second; menuFor = null }
                                     )
                                 }
                             }
                         }
                         Text(
-                            "${t(tr,"remaining")}: ${(remainingByCat[part.first] ?: 0.0).money()} $sym",
+                            "${t(tr,"remaining")}: ${(remainingByCat[part.first] ?: Money.ZERO).format()} $sym",
                             fontSize = 10.sp,
                             color = if ((statusByCat[part.first] ?: 0) == 0) th.fg.copy(alpha = 0.45f)
                                     else spendStatusColor(statusByCat[part.first] ?: 0, th),
@@ -644,7 +686,7 @@ fun SplitExpenseDialog(
                 }
 
                 if (parts.size < 6) {
-                    TextButton(onClick = { parts.add(options.first() to "") }) {
+                    TextButton(onClick = { parts.add(options.first().id to "") }) {
                         Text("+ ${t(tr,"category")}", color = th.accent, fontSize = 13.sp)
                     }
                 }
@@ -658,7 +700,7 @@ fun SplitExpenseDialog(
                 )
                 DateField(
                     value = dateStr, label = t(tr,"date"),
-                    langCode = state.language, th = th, tr = tr
+                    langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
 
                 // Live total: "12.00 + 5.50 = 17.50 $"
@@ -670,8 +712,8 @@ fun SplitExpenseDialog(
                 ) {
                     Text(
                         "${t(tr,"split_total")}: " +
-                            amounts.joinToString(" + ") { it.money() } +
-                            " = ${total.money()} $sym",
+                            amounts.joinToString(" + ") { it.format() } +
+                            " = ${total.format()} $sym",
                         fontSize   = 12.sp,
                         color      = th.accent,
                         fontWeight = FontWeight.Medium
@@ -681,15 +723,12 @@ fun SplitExpenseDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (amounts.any { it <= 0.0 } || anyBlocked) {
+                if (amounts.any { !it.isPositive } || anyBlocked) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                val splitId = "s${System.currentTimeMillis()}"
-                parts.forEach { (cat, amtStr) ->
-                    state.recordExpense(cat, amtStr.toDoubleOrNull() ?: 0.0, desc, dateStr, splitId)
-                }
+                vm.addSplitExpense(parts.mapIndexed { i, p -> p.first to amounts[i] }, desc, dateStr)
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },

@@ -1,8 +1,6 @@
 package app.flowi.data.legacy
 
-import app.flowi.AppState
-import app.flowi.domain.MoneyMath
-import app.flowi.normalizeDate
+import app.flowi.domain.budget.normalizeDate
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -73,11 +71,25 @@ data class MigrationReport(
             )
         }
 
+        /** Report for a new-format backup: nothing is cached there, so nothing can differ. */
+        fun forSnapshot(s: app.flowi.data.backup.DataSnapshot): MigrationReport = MigrationReport(
+            incomes = s.incomeCount,
+            expenses = s.expenseCount,
+            categories = s.activeCategoryCount,
+            incomeTotalMinor = s.incomeTotal,
+            expenseTotalMinor = s.expenseTotalsByCategory().values.sum(),
+            changedCategories = emptyList(),
+            cachedTotalMoneyMinor = s.incomeTotal,
+            archivedCategories = emptyList(),
+            roundedAmounts = 0,
+            unreadableDates = emptyList(),
+        )
+
         /**
          * Compare the 0.9.7 model's cached values with what the plan derived
          * from the entries. [source] must be the state the plan was built from.
          */
-        fun build(source: AppState, plan: StoragePlan): MigrationReport {
+        fun build(source: LegacyData, plan: StoragePlan): MigrationReport {
             val totals = plan.expenseTotalsByCategory()
             val changed = plan.categories.mapIndexedNotNull { idx, pc ->
                 if (pc.archivedAt != 0L) return@mapIndexedNotNull null

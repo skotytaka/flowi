@@ -1,8 +1,20 @@
 @file:OptIn(ExperimentalMaterial3Api::class)
 
-package app.flowi
+package app.flowi.ui.components
 
 import android.graphics.Paint as NativePaint
+import app.flowi.domain.budget.normalizeDate
+import app.flowi.domain.budget.parseIsoDate
+import app.flowi.domain.budget.todayIso
+import app.flowi.domain.model.Money
+import app.flowi.ui.strings.t
+import app.flowi.ui.theme.AppThemeData
+import app.flowi.ui.theme.kBad
+import app.flowi.ui.theme.kChartColors
+import app.flowi.ui.theme.kGood
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.DateTimeFormatter
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
@@ -61,7 +73,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableDoubleStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -93,28 +105,27 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import java.text.SimpleDateFormat
-import java.util.Calendar
 import java.util.Locale
 import kotlin.math.roundToInt
+import kotlin.math.roundToLong
 
 // ── Animated number ───────────────────────────────────────────────────────────
-// Smoothly counts from the previous value to the new one. Works on Double
-// directly (no float precision loss) and always lands exactly on the target.
+// Smoothly counts from the previous value to the new one, in whole cents, and
+// always lands exactly on the target.
 
 @Composable
-fun animateMoney(target: Double): Double {
-    var displayed by remember { mutableDoubleStateOf(target) }
+fun animateMoney(target: Money): Money {
+    var displayed by remember { mutableLongStateOf(target.minor) }
     LaunchedEffect(target) {
         val start = displayed
-        if (start == target) return@LaunchedEffect
+        if (start == target.minor) return@LaunchedEffect
         val anim = Animatable(0f)
         anim.animateTo(1f, tween(550, easing = EaseOutCubic)) {
-            displayed = start + (target - start) * value.toDouble()
+            displayed = start + ((target.minor - start) * value.toDouble()).roundToLong()
         }
-        displayed = target
+        displayed = target.minor
     }
-    return displayed
+    return Money(displayed)
 }
 
 // ── Small building blocks ─────────────────────────────────────────────────────
@@ -212,15 +223,14 @@ fun EmptyState(text: String, th: AppThemeData, modifier: Modifier = Modifier) {
 // ── Category card ─────────────────────────────────────────────────────────────
 // Progress bar fills with a spring animation. Colors (v0.9): red only when the
 // budget is truly exceeded, GREEN when it is spent exactly to the cent, accent
-// otherwise. All remaining-math is rounded to cents first, so float dust can
-// no longer produce "-0.01" on an exactly-spent category.
+// otherwise. Amounts are exact cents.
 
 @Composable
 fun CategoryCard(
     name: String,
     modeStr: String,
-    alloc: Double,
-    spent: Double,
+    alloc: Money,
+    spent: Money,
     sym: String,
     th: AppThemeData,
     tr: Map<String, String>,
@@ -228,10 +238,11 @@ fun CategoryCard(
     isDragging: Boolean = false,
     modifier: Modifier = Modifier
 ) {
-    val rem        = roundCents(alloc - spent)
-    val overBudget = rem < 0.0
-    val exactSpent = !overBudget && rem == 0.0 && spent > 0 && alloc > 0
-    val target     = if (alloc > 0) (spent / alloc).toFloat().coerceIn(0f, 1f) else 0f
+    val rem        = alloc - spent
+    val overBudget = rem.isNegative
+    val exactSpent = rem.isZero && spent.isPositive && alloc.isPositive
+    // Bar fill is a display fraction only; the money stays in cents
+    val target     = if (alloc.isPositive) (spent.minor.toFloat() / alloc.minor.toFloat()).coerceIn(0f, 1f) else 0f
     // Kept as State objects: their .value is read inside drawBehind only, so the
     // bar animates at the draw phase without recomposing the card every frame.
     val progressState = animateFloatAsState(
@@ -264,7 +275,7 @@ fun CategoryCard(
                         overflow   = TextOverflow.Ellipsis
                     )
                     Text(
-                        "[$modeStr] · ${t(tr,"allocated")}: ${alloc.money()} $sym",
+                        "[$modeStr] · ${t(tr,"allocated")}: ${alloc.format()} $sym",
                         fontSize = 11.sp,
                         color    = th.fg.copy(alpha = 0.45f)
                     )
@@ -294,12 +305,12 @@ fun CategoryCard(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    "${t(tr,"spent")}: ${spent.money()} $sym",
+                    "${t(tr,"spent")}: ${spent.format()} $sym",
                     fontSize = 12.sp,
                     color    = th.fg.copy(alpha = 0.5f)
                 )
                 Text(
-                    "${t(tr,"remaining")}: ${rem.money()} $sym",
+                    "${t(tr,"remaining")}: ${rem.format()} $sym",
                     fontSize   = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color      = stateColor
@@ -524,7 +535,7 @@ fun SquareSegmented(
 
 @Composable
 fun AnimatedDonutChart(
-    entries: List<Pair<String, Double>>,
+    entries: List<Pair<String, Money>>,
     centerLabel: String,
     centerValue: String,
     th: AppThemeData
@@ -534,14 +545,14 @@ fun AnimatedDonutChart(
 
     Box(contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(195.dp)) {
-            val total = entries.sumOf { it.second }
+            val total = entries.sumOf { it.second.minor }.toDouble()
             if (total <= 0) return@Canvas
             val stroke  = 30.dp.toPx()
             val inset   = stroke / 2
             val arcSize = Size(size.width - stroke, size.height - stroke)
             var start   = -90f
             entries.forEachIndexed { i, (_, v) ->
-                val sweep = (v / total * 360.0 * anim.value).toFloat()
+                val sweep = (v.minor / total * 360.0 * anim.value).toFloat()
                 drawArc(
                     color      = kChartColors[i % kChartColors.size],
                     startAngle = start,
@@ -562,12 +573,12 @@ fun AnimatedDonutChart(
 }
 
 @Composable
-fun AnimatedBarChart(entries: List<Pair<String, Double>>, th: AppThemeData) {
+fun AnimatedBarChart(entries: List<Pair<String, Money>>, th: AppThemeData) {
     if (entries.isEmpty()) return
     val anim = remember(entries) { Animatable(0f) }
     LaunchedEffect(entries) { anim.animateTo(1f, tween(750, easing = EaseOutCubic)) }
 
-    val maxVal = entries.maxOf { it.second }.coerceAtLeast(0.01)
+    val maxVal = entries.maxOf { it.second.minor }.coerceAtLeast(1L).toDouble()
 
     Canvas(Modifier.fillMaxWidth().height(210.dp).padding(bottom = 4.dp)) {
         val labelH = 22.dp.toPx()
@@ -583,7 +594,7 @@ fun AnimatedBarChart(entries: List<Pair<String, Double>>, th: AppThemeData) {
             isAntiAlias = true
         }
         entries.forEachIndexed { i, (label, value) ->
-            val barH = (value / maxVal * chartH * anim.value).toFloat().coerceAtLeast(2f)
+            val barH = (value.minor / maxVal * chartH * anim.value).toFloat().coerceAtLeast(2f)
             val x    = gap + i * (barW + gap)
             drawRoundRect(
                 color        = kChartColors[i % kChartColors.size],
@@ -825,7 +836,7 @@ fun DateField(
     onChange: (String) -> Unit
 ) {
     var showPicker by remember { mutableStateOf(false) }
-    val display = if (value.isBlank()) "${t(tr, "today")} · ${todayStr()}" else value
+    val display = if (value.isBlank()) "${t(tr, "today")} · ${todayIso()}" else value
 
     Column {
         Text(label, fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
@@ -847,7 +858,7 @@ fun DateField(
 
     if (showPicker) {
         CalendarPickerDialog(
-            initial   = value.ifBlank { todayStr() },
+            initial   = value.ifBlank { todayIso() },
             langCode  = langCode,
             th = th, tr = tr,
             onDismiss = { showPicker = false },
@@ -866,31 +877,23 @@ fun CalendarPickerDialog(
     onPick: (String) -> Unit
 ) {
     val locale = remember(langCode) { Locale.forLanguageTag(langCode) }
-    var selected by remember { mutableStateOf(normalizeDate(initial) ?: todayStr()) }
+    val todayStr = todayIso()
+    var selected by remember { mutableStateOf(normalizeDate(initial) ?: todayStr) }
     var shownMonth by remember {
-        mutableStateOf(
-            Calendar.getInstance().apply {
-                parseDate(normalizeDate(initial) ?: todayStr())?.let { time = it }
-                set(Calendar.DAY_OF_MONTH, 1)
-            }
-        )
+        mutableStateOf(YearMonth.from(parseIsoDate(normalizeDate(initial) ?: todayStr) ?: LocalDate.now()))
     }
-    val monthTitle = remember(shownMonth.timeInMillis, locale) {
-        SimpleDateFormat("LLLL yyyy", locale).format(shownMonth.time)
+    val monthTitle = remember(shownMonth, locale) {
+        shownMonth.format(DateTimeFormatter.ofPattern("LLLL yyyy", locale))
             .replaceFirstChar { if (it.isLowerCase()) it.titlecase(locale) else it.toString() }
     }
     val weekdayInitials = remember(locale) {
-        val fmt = SimpleDateFormat("EEEEE", locale)
-        val cal = Calendar.getInstance()
-        (0..6).map { i ->
-            cal.set(2024, Calendar.JANUARY, 1 + i)   // 2024-01-01 was a Monday
-            fmt.format(cal.time)
-        }
+        val fmt = DateTimeFormatter.ofPattern("EEEEE", locale)
+        (0..6).map { i -> LocalDate.of(2024, 1, 1 + i).format(fmt) }   // 2024-01-01 was a Monday
     }
-    val today = todayStr()
+    val today = todayStr
 
     fun shiftMonth(by: Int) {
-        shownMonth = (shownMonth.clone() as Calendar).apply { add(Calendar.MONTH, by) }
+        shownMonth = shownMonth.plusMonths(by.toLong())
     }
 
     AlertDialog(
@@ -936,10 +939,8 @@ fun CalendarPickerDialog(
                     }
                 }
 
-                val year  = shownMonth.get(Calendar.YEAR)
-                val month = shownMonth.get(Calendar.MONTH)
-                val daysInMonth = shownMonth.getActualMaximum(Calendar.DAY_OF_MONTH)
-                val firstDow = ((shownMonth.get(Calendar.DAY_OF_WEEK) - Calendar.MONDAY) + 7) % 7
+                val daysInMonth = shownMonth.lengthOfMonth()
+                val firstDow = shownMonth.atDay(1).dayOfWeek.value - 1          // Monday = 0
                 val cells: List<Int?> = List(firstDow) { null } + (1..daysInMonth).toList()
 
                 cells.chunked(7).forEach { week ->
@@ -951,7 +952,7 @@ fun CalendarPickerDialog(
                             if (day == null) {
                                 Spacer(Modifier.weight(1f).aspectRatio(1f))
                             } else {
-                                val dateStr = String.format(Locale.US, "%04d-%02d-%02d", year, month + 1, day)
+                                val dateStr = shownMonth.atDay(day).toString()
                                 val isSel   = dateStr == selected
                                 val isToday = dateStr == today
                                 Box(
@@ -983,7 +984,7 @@ fun CalendarPickerDialog(
 
                 TextButton(onClick = {
                     selected = today
-                    shownMonth = Calendar.getInstance().apply { set(Calendar.DAY_OF_MONTH, 1) }
+                    shownMonth = YearMonth.from(parseIsoDate(today) ?: LocalDate.now())
                 }) { Text(t(tr, "today"), color = th.accent, fontSize = 13.sp) }
             }
         },

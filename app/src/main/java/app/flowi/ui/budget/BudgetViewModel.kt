@@ -1,0 +1,86 @@
+package app.flowi.ui.budget
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import app.flowi.AppContainer
+import app.flowi.data.repository.SaveCategoryResult
+import app.flowi.domain.budget.BudgetCalculator
+import app.flowi.domain.budget.BudgetPeriod
+import app.flowi.domain.budget.BudgetSummary
+import app.flowi.domain.budget.PeriodFilter
+import app.flowi.domain.model.AppSettings
+import app.flowi.domain.model.BudgetData
+import app.flowi.domain.model.CategoryKind
+import app.flowi.domain.model.CategoryMode
+import app.flowi.domain.model.Money
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+
+/** What the Budget (home) screen shows for the chosen period. */
+data class HomeUiState(
+    val period: BudgetPeriod = BudgetPeriod.ALL,
+    val data: BudgetData = BudgetData(),
+    val summary: BudgetSummary? = null,
+    /** All-time income: the "total money" header. */
+    val totalMoney: Money = Money.ZERO,
+)
+
+/**
+ * Categories and entries: the Budget screen plus every add/edit dialog
+ * (also the quick-add button, which works from any screen).
+ */
+class BudgetViewModel(private val c: AppContainer) : ViewModel() {
+
+    private val repo = c.budget
+
+    val data: StateFlow<BudgetData> = repo.observe().stateIn(viewModelScope, SharingStarted.Eagerly, BudgetData())
+
+    private val settings = c.settings.observe().stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+
+    private val period = MutableStateFlow(BudgetPeriod.ALL)
+
+    val home: StateFlow<HomeUiState> = combine(data, settings, period) { d, s, p ->
+        val summary = BudgetCalculator.summarize(d, PeriodFilter(p, s.monthResetDay, c.clock))
+        val total = if (p == BudgetPeriod.ALL) summary.income
+            else BudgetCalculator.summarize(d, PeriodFilter(BudgetPeriod.ALL, s.monthResetDay, c.clock)).income
+        HomeUiState(p, d, summary, total)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
+
+    fun setPeriod(p: BudgetPeriod) { period.value = p }
+
+    /** Summary of the current data for [p]; used by dialogs to show what is left. */
+    fun summary(p: BudgetPeriod): BudgetSummary =
+        BudgetCalculator.summarize(data.value, PeriodFilter(p, settings.value.monthResetDay, c.clock))
+
+    fun addIncome(source: String, amount: Money, date: String) =
+        viewModelScope.launch { repo.addIncome(source, amount, date) }
+
+    fun addExpense(categoryId: Long, amount: Money, description: String, date: String) =
+        viewModelScope.launch { repo.addExpense(categoryId, amount, description, date) }
+
+    fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String) =
+        viewModelScope.launch { repo.addSplitExpense(parts, description, date) }
+
+    fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String) =
+        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date) }
+
+    fun updateIncome(id: Long, source: String, amount: Money, date: String) =
+        viewModelScope.launch { repo.updateIncome(id, source, amount, date) }
+
+    fun deleteTxn(id: Long) = viewModelScope.launch { repo.deleteTxn(id) }
+
+    fun saveCategory(
+        editId: Long?, name: String, mode: CategoryMode, valueBps: Int, fixed: Money,
+        overdraft: Boolean, kind: CategoryKind, onResult: (SaveCategoryResult) -> Unit = {},
+    ) = viewModelScope.launch {
+        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind))
+    }
+
+    fun deleteCategory(id: Long) = viewModelScope.launch { repo.deleteCategory(id) }
+
+    fun setCategoryOrder(ids: List<Long>) = viewModelScope.launch { repo.setCategoryOrder(ids) }
+}

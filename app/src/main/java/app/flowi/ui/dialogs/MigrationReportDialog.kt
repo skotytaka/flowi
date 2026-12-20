@@ -1,4 +1,4 @@
-package app.flowi
+package app.flowi.ui.dialogs
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -16,7 +16,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.flowi.data.legacy.LEGACY_UNALLOCATED
 import app.flowi.data.legacy.MigrationReport
-import app.flowi.domain.MoneyMath
+import app.flowi.domain.model.Money
+import app.flowi.ui.strings.t
+import app.flowi.ui.theme.AppThemeData
+import app.flowi.ui.theme.kGood
+import app.flowi.ui.theme.kWarn
 
 /**
  * Shown once after 0.9.7 data was migrated or imported: counts, totals, and
@@ -25,13 +29,12 @@ import app.flowi.domain.MoneyMath
 @Composable
 fun MigrationReportDialog(
     report: MigrationReport,
-    state: AppState,
+    sym: String,
     th: AppThemeData,
     tr: Map<String, String>,
     onDismiss: () -> Unit
 ) {
-    val sym = kCurrencies[state.currency] ?: "$"
-    fun m(minor: Long) = "${MoneyMath.fromMinor(minor).money()} $sym"
+    fun m(minor: Long) = "${Money(minor).format()} $sym"
     fun name(n: String) = if (n == LEGACY_UNALLOCATED) t(tr, "unallocated") else n
 
     AlertDialog(

@@ -1,4 +1,6 @@
-package app.flowi
+package app.flowi.ui.theme
+
+import app.flowi.R
 
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors

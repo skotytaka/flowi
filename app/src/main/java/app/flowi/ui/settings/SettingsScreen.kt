@@ -1,0 +1,412 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package app.flowi.ui.settings
+
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.flowi.BuildConfig
+import app.flowi.data.ai.kAiProviders
+import app.flowi.data.legacy.MigrationReport
+import app.flowi.domain.budget.todayIso
+import app.flowi.ui.components.AccordionSection
+import app.flowi.ui.components.SquareOptionRow
+import app.flowi.ui.components.SquareSegmented
+import app.flowi.ui.dialogs.ConfirmDialog
+import app.flowi.ui.dialogs.MigrationReportDialog
+import app.flowi.ui.strings.kCurrencies
+import app.flowi.ui.strings.kLanguageNames
+import app.flowi.ui.strings.t
+import app.flowi.ui.theme.AppThemeData
+import app.flowi.ui.theme.flowiLogoRes
+import app.flowi.ui.theme.kBad
+import app.flowi.ui.theme.kGood
+import app.flowi.ui.theme.kThemeKeys
+import app.flowi.ui.theme.kThemes
+import app.flowi.ui.theme.otfColors
+import kotlinx.coroutines.launch
+
+@Composable
+fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, String>) {
+    val st     by vm.settings.collectAsState()
+    val apiKey by vm.apiKey.collectAsState()
+    val sym = kCurrencies[st.currency] ?: "$"
+    var showReset        by remember { mutableStateOf(false) }
+    var langExpanded     by remember { mutableStateOf(false) }
+    var themeExpanded    by remember { mutableStateOf(false) }
+    var currExpanded     by remember { mutableStateOf(false) }
+    var resetDayExpanded by remember { mutableStateOf(false) }
+    var backupExpanded   by remember { mutableStateOf(false) }
+    var aiExpanded       by remember { mutableStateOf(false) }
+    var aboutExpanded    by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        Modifier.fillMaxSize().padding(horizontal = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+        contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
+    ) {
+
+        item(key = "language") {
+            AccordionSection(
+                title    = t(tr, "language"),
+                subtitle = kLanguageNames[st.language] ?: st.language,
+                expanded = langExpanded,
+                th       = th,
+                onToggle = { langExpanded = !langExpanded }
+            ) {
+                kLanguageNames.forEach { (code, name) ->
+                    SquareOptionRow(label = name, selected = st.language == code, th = th) {
+                        vm.setLanguage(code)
+                    }
+                }
+            }
+        }
+
+        item(key = "theme") {
+            AccordionSection(
+                title    = t(tr, "theme"),
+                subtitle = t(tr, "theme_${st.theme}", st.theme),
+                expanded = themeExpanded,
+                th       = th,
+                onToggle = { themeExpanded = !themeExpanded }
+            ) {
+                kThemeKeys.forEach { key ->
+                    val preview = kThemes.getValue(key)
+                    SquareOptionRow(
+                        label    = t(tr, "theme_$key", key),
+                        selected = st.theme == key,
+                        th       = th,
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    Modifier.size(16.dp)
+                                        .background(preview.bg, RoundedCornerShape(4.dp))
+                                        .border(1.dp, th.fg.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                )
+                                Box(Modifier.size(16.dp).background(preview.accent, RoundedCornerShape(4.dp)))
+                                Box(
+                                    Modifier.size(16.dp)
+                                        .background(preview.cardBg, RoundedCornerShape(4.dp))
+                                        .border(1.dp, th.fg.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                )
+                            }
+                        }
+                    ) { vm.setTheme(key) }
+                }
+            }
+        }
+
+        item(key = "currency") {
+            AccordionSection(
+                title    = t(tr, "currency"),
+                subtitle = "${st.currency} (${kCurrencies[st.currency] ?: "?"})",
+                expanded = currExpanded,
+                th       = th,
+                onToggle = { currExpanded = !currExpanded }
+            ) {
+                kCurrencies.forEach { (name, sym) ->
+                    SquareOptionRow(label = "$name  $sym", selected = st.currency == name, th = th) {
+                        vm.setCurrency(name)
+                    }
+                }
+            }
+        }
+
+        item(key = "resetDay") {
+            AccordionSection(
+                title    = t(tr, "month_reset_day"),
+                subtitle = "${t(tr, "day")} ${st.monthResetDay}",
+                expanded = resetDayExpanded,
+                th       = th,
+                onToggle = { resetDayExpanded = !resetDayExpanded }
+            ) {
+                Text(
+                    t(tr, "month_reset_desc"),
+                    fontSize = 12.sp,
+                    color    = th.fg.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                // 1..31 laid out as a calendar-like grid, 7 per row
+                (1..31).chunked(7).forEach { week ->
+                    Row(
+                        Modifier.fillMaxWidth().padding(vertical = 2.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        week.forEach { day ->
+                            val selected = st.monthResetDay == day
+                            Box(
+                                Modifier
+                                    .weight(1f)
+                                    .aspectRatio(1f)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .background(if (selected) th.accent else th.fg.copy(alpha = 0.06f))
+                                    .clickable { vm.setMonthResetDay(day) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    "$day",
+                                    fontSize   = 13.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Normal,
+                                    color      = if (selected) th.bg else th.fg
+                                )
+                            }
+                        }
+                        repeat(7 - week.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+
+        // ── v0.9.1: backup — export / import all data as a JSON file ──
+        item(key = "backup") {
+            var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }  // msg key to isError
+            var pendingImport by remember { mutableStateOf<String?>(null) }
+            var importReport  by remember { mutableStateOf<MigrationReport?>(null) }
+            val scope = rememberCoroutineScope()
+
+            val exportLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/json")
+            ) { uri ->
+                if (uri != null) scope.launch {
+                    val ok = vm.export(uri)
+                    status = (if (ok) "export_done" else "import_error") to !ok
+                }
+            }
+            val importLauncher = rememberLauncherForActivityResult(
+                ActivityResultContracts.OpenDocument()
+            ) { uri ->
+                if (uri != null) scope.launch {
+                    val text = vm.readForImport(uri)     // validate before asking
+                    if (text == null) status = "import_error" to true
+                    else pendingImport = text            // ask before replacing everything
+                }
+            }
+
+            AccordionSection(
+                title    = t(tr, "backup"),
+                subtitle = t(tr, "backup_sub"),
+                expanded = backupExpanded,
+                th       = th,
+                onToggle = { backupExpanded = !backupExpanded; status = null }
+            ) {
+                Text(
+                    t(tr, "backup_desc"),
+                    fontSize = 12.sp,
+                    color    = th.fg.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(bottom = 10.dp)
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick   = { exportLauncher.launch("flowi_backup_${todayIso()}.json") },
+                        modifier  = Modifier.weight(1f).height(44.dp),
+                        colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
+                        shape     = RoundedCornerShape(12.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp)
+                    ) { Text(t(tr, "export_data"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                    Button(
+                        onClick   = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        modifier  = Modifier.weight(1f).height(44.dp),
+                        colors    = ButtonDefaults.buttonColors(containerColor = th.fg.copy(alpha = 0.08f), contentColor = th.fg),
+                        shape     = RoundedCornerShape(12.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp)
+                    ) { Text(t(tr, "import_data"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                }
+                status?.let { (key, isErr) ->
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        t(tr, key),
+                        fontSize = 12.sp,
+                        color    = if (isErr) kBad else kGood
+                    )
+                }
+            }
+
+            // Confirm: importing replaces ALL current data
+            pendingImport?.let { json ->
+                ConfirmDialog(t(tr, "import_confirm"), tr, th) { ok ->
+                    pendingImport = null
+                    if (!ok) return@ConfirmDialog
+                    // Written in one transaction and verified before it commits
+                    scope.launch {
+                        val report = vm.import(json)
+                        if (report != null) {
+                            status = "import_done" to false
+                            importReport = report
+                        } else {
+                            status = "import_error" to true
+                        }
+                    }
+                }
+            }
+            importReport?.let { r ->
+                MigrationReportDialog(r, sym, th, tr) { importReport = null }
+            }
+        }
+
+        // ── v0.9: AI analysis provider + API key ──
+        item(key = "ai") {
+            AccordionSection(
+                title    = t(tr, "ai_settings"),
+                subtitle = (kAiProviders[st.aiProvider] ?: st.aiProvider) +
+                           if (apiKey.isBlank()) "" else " ✓",
+                expanded = aiExpanded,
+                th       = th,
+                onToggle = { aiExpanded = !aiExpanded }
+            ) {
+                Text(
+                    t(tr, "ai_key_hint"),
+                    fontSize = 12.sp,
+                    color    = th.fg.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                SquareSegmented(
+                    options     = kAiProviders.map { (k, v) -> k to v },
+                    selectedKey = st.aiProvider,
+                    th          = th
+                ) { vm.setAiProvider(it) }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = apiKey,
+                    onValueChange = { vm.setApiKey(it) },
+                    label = { Text(t(tr, "ai_api_key")) },
+                    singleLine = true,
+                    colors = otfColors(th),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                    trailingIcon = {
+                        // v0.9.1: one tap wipes the stored key
+                        if (apiKey.isNotEmpty()) {
+                            Icon(
+                                Icons.Default.Delete, contentDescription = t(tr, "delete"),
+                                tint = kBad.copy(alpha = 0.8f),
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clickable { vm.setApiKey("") }
+                            )
+                        }
+                    }
+                )
+            }
+        }
+
+        item(key = "about") {
+            AccordionSection(
+                title    = t(tr, "about"),
+                subtitle = "Flowi v${BuildConfig.VERSION_NAME}",
+                expanded = aboutExpanded,
+                th       = th,
+                onToggle = { aboutExpanded = !aboutExpanded }
+            ) {
+                AboutContent(th, tr, flowiLogoRes(st.theme))
+            }
+        }
+
+        item(key = "reset") {
+            Spacer(Modifier.height(4.dp))
+            Button(
+                onClick   = { showReset = true },
+                modifier  = Modifier.fillMaxWidth().height(52.dp),
+                colors    = ButtonDefaults.buttonColors(containerColor = kBad.copy(alpha = 0.15f)),
+                shape     = RoundedCornerShape(16.dp),
+                elevation = ButtonDefaults.buttonElevation(0.dp)
+            ) {
+                Icon(Icons.Default.Delete, null, tint = kBad, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(t(tr,"reset"), color = kBad, fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    if (showReset) {
+        AlertDialog(
+            onDismissRequest = { showReset = false },
+            title            = { Text(t(tr,"confirm_reset_title"), color = th.fg, fontWeight = FontWeight.Bold) },
+            text             = { Text(t(tr,"confirm_reset"), color = th.fg) },
+            confirmButton    = {
+                TextButton(onClick = {
+                    vm.deleteEverything()
+                    showReset = false
+                }) { Text(t(tr,"yes"), color = kBad, fontWeight = FontWeight.Bold) }
+            },
+            dismissButton    = {
+                TextButton(onClick = { showReset = false }) { Text(t(tr,"no"), color = th.accent) }
+            },
+            containerColor   = th.cardBg,
+            shape            = RoundedCornerShape(24.dp)
+        )
+    }
+}
+
+@Composable
+fun AboutContent(th: AppThemeData, tr: Map<String, String>, logoRes: Int) {
+    val uriHandler = LocalUriHandler.current
+
+    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .background(th.accent.copy(alpha = 0.08f), RoundedCornerShape(14.dp))
+                .padding(14.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalAlignment     = Alignment.CenterVertically
+        ) {
+            // v0.9.3: the avatar follows the theme (white icon on Matcha)
+            Image(
+                painter            = painterResource(logoRes),
+                contentDescription = null,
+                contentScale       = ContentScale.Crop,
+                modifier           = Modifier.size(48.dp).clip(RoundedCornerShape(14.dp))
+            )
+            Column {
+                Text("Flowi", fontWeight = FontWeight.Bold, color = th.fg, fontSize = 17.sp)
+                Text("${t(tr,"version")} ${BuildConfig.VERSION_NAME}", fontSize = 12.sp, color = th.fg.copy(alpha = 0.5f))
+            }
+        }
+
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 4.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically
+        ) {
+            Text(t(tr, "author"), color = th.fg.copy(alpha = 0.6f), fontSize = 13.sp)
+            Text("skotytaka", color = th.fg, fontWeight = FontWeight.Medium, fontSize = 13.sp)
+        }
+
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(12.dp))
+                .clickable { uriHandler.openUri("https://github.com/skotytaka") }
+                .background(th.fg.copy(alpha = 0.04f))
+                .padding(12.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment     = Alignment.CenterVertically
+        ) {
+            Text(t(tr, "open_source"), color = th.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            Icon(
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                tint = th.accent, modifier = Modifier.size(20.dp)
+            )
+        }
+    }
+}
