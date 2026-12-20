@@ -46,6 +46,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,6 +69,14 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Snackbar
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -164,8 +173,42 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
 
     LaunchedEffect(tab) { fabOpen = false }
 
+    // Undo after a delete: the snackbar stays about 5 seconds. A newer delete
+    // replaces the offer (the older one stays deleted).
+    val snackbar = remember { SnackbarHostState() }
+    val currentTr by rememberUpdatedState(tr)
+    LaunchedEffect(budgetVm) {
+        launch {
+            budgetVm.undoOffers.collectLatest { action ->
+                // cancelling showSnackbar (timeout or a newer delete) dismisses it
+                val result = withTimeoutOrNull(5_000) {
+                    snackbar.showSnackbar(
+                        t(currentTr, action.messageKey),
+                        actionLabel = t(currentTr, "undo"),
+                        duration = SnackbarDuration.Indefinite
+                    )
+                }
+                if (result == SnackbarResult.ActionPerformed) budgetVm.undo(action)
+            }
+        }
+        budgetVm.undoFailed.collect {
+            snackbar.showSnackbar(t(currentTr, "undo_failed"), duration = SnackbarDuration.Short)
+        }
+    }
+
     Scaffold(
         containerColor = th.bg,
+        snackbarHost = {
+            SnackbarHost(snackbar) { data ->
+                Snackbar(
+                    snackbarData   = data,
+                    containerColor = th.cardBg,
+                    contentColor   = th.fg,
+                    actionColor    = th.accent,
+                    shape          = RoundedCornerShape(14.dp)
+                )
+            }
+        },
         topBar = {
             TopAppBar(
                 title = {

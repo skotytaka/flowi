@@ -203,4 +203,69 @@ class BudgetRepositoryTest {
         assertTrue(d.txns.isEmpty())
         assertEquals(listOf(true), d.categories.map { it.isUnallocated })
     }
+
+    // ── Undo ──
+
+    @Test fun `undo puts a deleted entry back with the same id and values`() = runBlocking {
+        pct("Food", 50)
+        val id = repo.addExpense(cat("Food").id, Money(1234), "Lunch", "2026-12-02")!!
+        val before = repo.snapshot()
+        val deleted = repo.deleteTxn(id)!!
+        assertTrue(repo.snapshot().expenses.isEmpty())
+        assertTrue(repo.restoreTxns(listOf(deleted)))
+        assertEquals(before, repo.snapshot())
+        assertNull(repo.deleteTxn(9999))
+    }
+
+    @Test fun `undo of an income keeps its order number`() = runBlocking {
+        repo.addIncome("A", Money(100), "2026-12-01")
+        val b = repo.addIncome("B", Money(200), "2026-12-01")!!
+        repo.addIncome("C", Money(300), "2026-12-01")
+        val before = repo.snapshot()
+        repo.restoreTxns(listOf(repo.deleteTxn(b)!!))
+        assertEquals(before, repo.snapshot())
+    }
+
+    @Test fun `undo of an archived category makes it active again with its expenses`() = runBlocking {
+        pct("Food", 50)
+        val food = cat("Food")
+        repo.addExpense(food.id, Money(700), "", "2026-12-01")
+        val before = repo.snapshot()
+        val d = repo.deleteCategory(food.id)!!
+        assertTrue(d.archived)
+        assertTrue(repo.undoDeleteCategory(d))
+        assertEquals(before, repo.snapshot())
+        assertEquals(Money(700), spent("Food"))
+    }
+
+    @Test fun `undo of a removed empty category restores the same row`() = runBlocking {
+        pct("A", 10); pct("Empty", 20); pct("C", 10)
+        val before = repo.snapshot()
+        val d = repo.deleteCategory(cat("Empty").id)!!
+        assertFalse(d.archived)
+        assertTrue(repo.undoDeleteCategory(d))
+        assertEquals(before, repo.snapshot())
+        assertEquals(listOf("A", "Empty", "C"), repo.snapshot().active.map { it.name })
+    }
+
+    @Test fun `undo fails safely when the name was taken again meanwhile`() = runBlocking {
+        pct("Food", 10)
+        val food = cat("Food")
+        repo.addExpense(food.id, Money(700), "", "2026-12-01")
+        val d = repo.deleteCategory(food.id)!!
+        pct("Food", 10)
+        val before = repo.snapshot()
+        assertFalse(repo.undoDeleteCategory(d))
+        assertEquals(before, repo.snapshot())
+    }
+
+    @Test fun `undo of an entry fails safely when its category is gone`() = runBlocking {
+        pct("Food", 10)
+        val food = cat("Food")
+        val e = repo.deleteTxn(repo.addExpense(food.id, Money(100), "", "")!!)!!
+        repo.deleteCategory(food.id)
+        val before = repo.snapshot()
+        assertFalse(repo.restoreTxns(listOf(e)))
+        assertEquals(before, repo.snapshot())
+    }
 }

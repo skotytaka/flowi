@@ -19,7 +19,6 @@ import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.components.EmptyState
 import app.flowi.ui.components.HistoryRow
 import app.flowi.ui.components.SegmentedToggle
-import app.flowi.ui.dialogs.ConfirmDialog
 import app.flowi.ui.dialogs.EditExpenseDialog
 import app.flowi.ui.dialogs.EditIncomeDialog
 import app.flowi.ui.dialogs.catDisplay
@@ -34,9 +33,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
     var seg       by remember { mutableIntStateOf(0) }   // 0 = expenses, 1 = income
     var filterKey by remember { mutableStateOf<String?>(null) }
     var editExp   by remember { mutableStateOf<Txn?>(null) }
-    var delExp    by remember { mutableStateOf<Txn?>(null) }
     var editInc   by remember { mutableStateOf<Txn?>(null) }
-    var delInc    by remember { mutableStateOf<Txn?>(null) }
 
     LaunchedEffect(seg) { filterKey = null }
 
@@ -119,7 +116,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             amountColor = kBad,
                             th          = th,
                             onEdit      = { editExp = exp },
-                            onDelete    = { delExp  = exp },
+                            onDelete    = { vm.deleteTxn(exp.id) },   // undo from the snackbar
                             modifier    = Modifier.animateItem()
                         )
                     }
@@ -132,7 +129,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             amountColor = kGood,
                             th          = th,
                             onEdit      = { editInc = inc },
-                            onDelete    = { delInc  = inc },
+                            onDelete    = { vm.deleteTxn(inc.id) },
                             modifier    = Modifier.animateItem()
                         )
                     }
@@ -143,17 +140,5 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
 
     // ── Dialogs ──
     editExp?.let { e -> EditExpenseDialog(e, vm, lang, tr, th, sym) { editExp = null } }
-    delExp?.let { e ->
-        ConfirmDialog(t(tr,"confirm_delete_expense"), tr, th) { ok ->
-            if (ok) vm.deleteTxn(e.id)
-            delExp = null
-        }
-    }
     editInc?.let { e -> EditIncomeDialog(e, vm, lang, tr, th) { editInc = null } }
-    delInc?.let { e ->
-        ConfirmDialog(t(tr,"confirm_delete_income"), tr, th) { ok ->
-            if (ok) vm.deleteTxn(e.id)
-            delInc = null
-        }
-    }
 }

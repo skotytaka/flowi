@@ -13,7 +13,13 @@ import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
+import app.flowi.data.repository.CategoryDeletion
+import app.flowi.domain.model.Txn
+import app.flowi.domain.model.TxnType
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -71,7 +77,19 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     fun updateIncome(id: Long, source: String, amount: Money, date: String) =
         viewModelScope.launch { repo.updateIncome(id, source, amount, date) }
 
-    fun deleteTxn(id: Long) = viewModelScope.launch { repo.deleteTxn(id) }
+    // ── Delete with undo ──
+
+    private val _undo = MutableSharedFlow<UndoAction>(extraBufferCapacity = 4)
+    /** Something was just deleted; the screen offers Undo for a few seconds. */
+    val undoOffers: SharedFlow<UndoAction> = _undo.asSharedFlow()
+
+    private val _undoFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val undoFailed: SharedFlow<Unit> = _undoFailed.asSharedFlow()
+
+    /** Deletes at once; the deleted row is kept in memory for [undo]. */
+    fun deleteTxn(id: Long) = viewModelScope.launch {
+        repo.deleteTxn(id)?.let { _undo.emit(UndoAction.Entry(it)) }
+    }
 
     fun saveCategory(
         editId: Long?, name: String, mode: CategoryMode, valueBps: Int, fixed: Money,
@@ -80,7 +98,32 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind))
     }
 
-    fun deleteCategory(id: Long) = viewModelScope.launch { repo.deleteCategory(id) }
+    fun deleteCategory(id: Long) = viewModelScope.launch {
+        repo.deleteCategory(id)?.let { _undo.emit(UndoAction.CategoryRemoved(it)) }
+    }
+
+    /** Puts back exactly what was deleted (same ids). */
+    fun undo(action: UndoAction) = viewModelScope.launch {
+        val ok = when (action) {
+            is UndoAction.Entry -> repo.restoreTxns(listOf(action.txn))
+            is UndoAction.CategoryRemoved -> repo.undoDeleteCategory(action.deletion)
+        }
+        if (!ok) _undoFailed.emit(Unit)
+    }
 
     fun setCategoryOrder(ids: List<Long>) = viewModelScope.launch { repo.setCategoryOrder(ids) }
+}
+
+/** A deletion that can still be undone. */
+sealed interface UndoAction {
+    /** Translation key of the snackbar message. */
+    val messageKey: String
+
+    data class Entry(val txn: Txn) : UndoAction {
+        override val messageKey get() = if (txn.type == TxnType.INCOME) "deleted_income" else "deleted_expense"
+    }
+
+    data class CategoryRemoved(val deletion: CategoryDeletion) : UndoAction {
+        override val messageKey get() = "deleted_category"
+    }
 }
