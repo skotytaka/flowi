@@ -2,6 +2,11 @@
 
 package app.flowi
 
+import android.util.Log
+import app.flowi.data.legacy.MigrationReport
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
@@ -692,7 +697,10 @@ fun SettingsScreen(state: AppState, th: AppThemeData, tr: Map<String, String>) {
         item(key = "backup") {
             val ctx = LocalContext.current
             var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }  // msg key to isError
-            var pendingImport by remember { mutableStateOf<AppState?>(null) }
+            var pendingImport by remember { mutableStateOf<String?>(null) }
+            var importReport  by remember { mutableStateOf<MigrationReport?>(null) }
+            val storage = LocalFlowiStorage.current
+            val scope   = rememberCoroutineScope()
 
             val exportLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
@@ -710,14 +718,15 @@ fun SettingsScreen(state: AppState, th: AppThemeData, tr: Map<String, String>) {
                 ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) {
-                    val loaded = runCatching {
-                        val text = ctx.contentResolver.openInputStream(uri)
+                    val text = runCatching {
+                        val t = ctx.contentResolver.openInputStream(uri)
                             ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }
                             ?: error("no stream")
-                        AppState.fromJson(text)
+                        AppState.fromJson(t)            // validate before asking
+                        t
                     }.getOrNull()
-                    if (loaded == null) status = "import_error" to true
-                    else pendingImport = loaded          // ask before replacing everything
+                    if (text == null) status = "import_error" to true
+                    else pendingImport = text            // ask before replacing everything
                 }
             }
 
@@ -761,14 +770,37 @@ fun SettingsScreen(state: AppState, th: AppThemeData, tr: Map<String, String>) {
             }
 
             // Confirm: importing replaces ALL current data
-            pendingImport?.let { imported ->
+            pendingImport?.let { json ->
                 ConfirmDialog(t(tr, "import_confirm"), tr, th) { ok ->
-                    if (ok) {
-                        state.replaceFrom(imported)
-                        status = "import_done" to false
-                    }
                     pendingImport = null
+                    if (!ok) return@ConfirmDialog
+                    if (storage == null) {
+                        // Running on unmigrated 0.9.7 data: import in memory only
+                        state.replaceFrom(AppState.fromJson(json))
+                        status = "import_done" to false
+                        return@ConfirmDialog
+                    }
+                    // Write to the database and verify first; only then show it.
+                    scope.launch {
+                        val result = withContext(Dispatchers.IO) {
+                            runCatching {
+                                val report = storage.importLegacyJson(json)
+                                report to (storage.load() ?: AppState())
+                            }
+                        }
+                        result.onSuccess { (report, loaded) ->
+                            state.replaceFrom(loaded)
+                            status = "import_done" to false
+                            importReport = report
+                        }.onFailure { e ->
+                            Log.e("Flowi", "Import failed", e)
+                            status = "import_error" to true
+                        }
+                    }
                 }
+            }
+            importReport?.let { r ->
+                MigrationReportDialog(r, state, th, tr) { importReport = null }
             }
         }
 

@@ -3,6 +3,9 @@
 package app.flowi
 
 import android.content.Context
+import android.content.SharedPreferences
+import android.util.Log
+import android.widget.Toast
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -66,46 +69,168 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import androidx.lifecycle.lifecycleScope
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.platform.LocalContext
+import app.flowi.data.FlowiStorage
+import app.flowi.data.db.FlowiDatabase
+import app.flowi.data.legacy.MigrationReport
 
 // ── Main Activity ─────────────────────────────────────────────────────────────
+
+/** Storage handle for screens that read or write the database directly (import). */
+val LocalFlowiStorage = staticCompositionLocalOf<FlowiStorage?> { null }
+
+/** Result of opening storage at startup. */
+private sealed interface Boot {
+    data object Loading : Boot
+    /** Normal mode: data lives in Room. */
+    data class Ready(val state: AppState, val report: MigrationReport?) : Boot
+    /**
+     * The 0.9.7 data could not be migrated safely. It stays where it is and the
+     * app keeps running on it like 0.9.7 did. [canSave] is false when even the
+     * old data could not be parsed: then nothing is written anywhere.
+     */
+    data class LegacyFallback(val state: AppState, val canSave: Boolean, val error: String) : Boot
+}
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getSharedPreferences("jb_v3", Context.MODE_PRIVATE)
+        val storage = FlowiStorage(FlowiDatabase.get(this))
+        val legacyPrefs = getSharedPreferences(FlowiStorage.LEGACY_PREFS_FILE, Context.MODE_PRIVATE)
+
         setContent {
-            val state = remember {
-                prefs.getString("data", null)
-                    ?.let { runCatching { AppState.fromJson(it) }.getOrNull() }
-                    ?: AppState()
-            }
-
-            // Debounced auto-save: any snapshot state change re-serializes, but we
-            // wait 300ms of quiet before writing, so rapid edits cost one write.
+            var boot by remember { mutableStateOf<Boot>(Boot.Loading) }
             LaunchedEffect(Unit) {
-                snapshotFlow { state.toJson() }
-                    .collectLatest { json ->
-                        delay(300)
-                        prefs.edit().putString("data", json).apply()
-                    }
+                boot = withContext(Dispatchers.IO) { openStorage(storage, legacyPrefs) }
             }
 
-            // Animated theme: switching themes cross-fades every color in the app
-            val base = kThemes[state.themeName] ?: kThemes.getValue("black")
-            val th = AppThemeData(
-                bg     = animateColorAsState(base.bg,     tween(350), label = "thBg").value,
-                fg     = animateColorAsState(base.fg,     tween(350), label = "thFg").value,
-                cardBg = animateColorAsState(base.cardBg, tween(350), label = "thCard").value,
-                accent = animateColorAsState(base.accent, tween(350), label = "thAccent").value
-            )
-            val tr = kT[state.language] ?: kT.getValue("en")
-
-            MaterialTheme(
-                colorScheme = MaterialTheme.colorScheme.copy(
-                    background = th.bg, surface = th.cardBg,
-                    primary = th.accent, onBackground = th.fg, onSurface = th.fg
+            when (val b = boot) {
+                Boot.Loading -> Box(
+                    Modifier.fillMaxSize().background((kThemes["matcha"] ?: kThemes.getValue("black")).bg)
                 )
-            ) { FlowiApp(state, th, tr) }
+                is Boot.Ready -> {
+                    AutoSaveToDatabase(b.state, storage)
+                    var report by remember { mutableStateOf(b.report) }
+                    FlowiThemed(b.state, storage) { th, tr ->
+                        report?.let { r ->
+                            MigrationReportDialog(r, b.state, th, tr) {
+                                report = null
+                                lifecycleScope.launch(Dispatchers.IO) { storage.clearPendingReport() }
+                            }
+                        }
+                    }
+                }
+                is Boot.LegacyFallback -> {
+                    if (b.canSave) AutoSaveToLegacyPrefs(b.state, legacyPrefs)
+                    var shown by remember { mutableStateOf(true) }
+                    FlowiThemed(b.state, storage = null) { th, tr ->
+                        if (shown) {
+                            ConfirmDialog(
+                                t(tr, "migration_failed").replace("{error}", b.error), tr, th
+                            ) { shown = false }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Startup: move 0.9.7 data into Room if it is still in SharedPreferences, then
+ * load from Room. Runs on a background thread.
+ */
+private suspend fun openStorage(storage: FlowiStorage, legacyPrefs: SharedPreferences): Boot {
+    val migrationError = runCatching { storage.migrateLegacyPrefs(legacyPrefs) }.exceptionOrNull()
+    if (migrationError != null) {
+        Log.e("Flowi", "Legacy migration failed; keeping old data", migrationError)
+        val legacy = legacyPrefs.getString(FlowiStorage.LEGACY_PREFS_KEY, null)
+            ?.let { runCatching { AppState.fromJson(it) }.getOrNull() }
+        return Boot.LegacyFallback(
+            state   = legacy ?: AppState(),
+            canSave = legacy != null,
+            error   = migrationError.message ?: migrationError.javaClass.simpleName
+        )
+    }
+    val state = storage.load() ?: AppState()
+    return Boot.Ready(state, storage.pendingReport())
+}
+
+/**
+ * Debounced auto-save into Room: any change re-serializes the model, and after
+ * 300 ms of quiet the whole model is written in one verified transaction.
+ * The write itself is not cancelled by newer edits, so a transaction never
+ * stops halfway; the next edit simply writes again.
+ */
+@Composable
+private fun AutoSaveToDatabase(state: AppState, storage: FlowiStorage) {
+    val ctx = LocalContext.current
+    LaunchedEffect(state) {
+        snapshotFlow { state.toJson() }
+            .drop(1)                        // the first value is what was just loaded
+            .collectLatest { json ->
+                delay(300)
+                val error = withContext(NonCancellable + Dispatchers.IO) {
+                    runCatching { storage.replaceAll(AppState.fromJson(json)) }.exceptionOrNull()
+                }
+                if (error != null) {
+                    Log.e("Flowi", "Saving failed", error)
+                    val tr = kT[state.language] ?: kT.getValue("en")
+                    Toast.makeText(ctx, t(tr, "save_error"), Toast.LENGTH_LONG).show()
+                }
+            }
+    }
+}
+
+/** 0.9.7 behaviour, used only when the migration failed and the old data is still in place. */
+@Composable
+private fun AutoSaveToLegacyPrefs(state: AppState, prefs: SharedPreferences) {
+    LaunchedEffect(state) {
+        snapshotFlow { state.toJson() }
+            .drop(1)
+            .collectLatest { json ->
+                delay(300)
+                prefs.edit().putString(FlowiStorage.LEGACY_PREFS_KEY, json).apply()
+            }
+    }
+}
+
+/** Theme, translations and layout direction around the app. */
+@Composable
+private fun FlowiThemed(
+    state: AppState,
+    storage: FlowiStorage?,
+    overlay: @Composable (AppThemeData, Map<String, String>) -> Unit
+) {
+    // Animated theme: switching themes cross-fades every color in the app
+    val base = kThemes[state.themeName] ?: kThemes.getValue("black")
+    val th = AppThemeData(
+        bg     = animateColorAsState(base.bg,     tween(350), label = "thBg").value,
+        fg     = animateColorAsState(base.fg,     tween(350), label = "thFg").value,
+        cardBg = animateColorAsState(base.cardBg, tween(350), label = "thCard").value,
+        accent = animateColorAsState(base.accent, tween(350), label = "thAccent").value
+    )
+    val tr = kT[state.language] ?: kT.getValue("en")
+
+    MaterialTheme(
+        colorScheme = MaterialTheme.colorScheme.copy(
+            background = th.bg, surface = th.cardBg,
+            primary = th.accent, onBackground = th.fg, onSurface = th.fg
+        )
+    ) {
+        CompositionLocalProvider(LocalFlowiStorage provides storage) {
+            FlowiApp(state, th, tr)
+            overlay(th, tr)
         }
     }
 }

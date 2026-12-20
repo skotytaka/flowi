@@ -1,0 +1,104 @@
+package app.flowi
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import app.flowi.data.legacy.LEGACY_UNALLOCATED
+import app.flowi.data.legacy.MigrationReport
+import app.flowi.domain.MoneyMath
+
+/**
+ * Shown once after 0.9.7 data was migrated or imported: counts, totals, and
+ * every place where a stored total was replaced by the sum of the entries.
+ */
+@Composable
+fun MigrationReportDialog(
+    report: MigrationReport,
+    state: AppState,
+    th: AppThemeData,
+    tr: Map<String, String>,
+    onDismiss: () -> Unit
+) {
+    val sym = kCurrencies[state.currency] ?: "$"
+    fun m(minor: Long) = "${MoneyMath.fromMinor(minor).money()} $sym"
+    fun name(n: String) = if (n == LEGACY_UNALLOCATED) t(tr, "unallocated") else n
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t(tr, "report_title"), color = th.fg, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(
+                Modifier.heightIn(max = 440.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    t(tr, "report_counts")
+                        .replace("{incomes}", report.incomes.toString())
+                        .replace("{expenses}", report.expenses.toString())
+                        .replace("{categories}", report.categories.toString()),
+                    color = th.fg, fontSize = 14.sp
+                )
+                Text(
+                    t(tr, "report_totals")
+                        .replace("{income}", m(report.incomeTotalMinor))
+                        .replace("{expenses}", m(report.expenseTotalMinor)),
+                    color = th.fg, fontSize = 14.sp
+                )
+                if (!report.hasDifferences) {
+                    Text(t(tr, "report_no_diff"), color = kGood, fontSize = 14.sp)
+                }
+                if (report.changedCategories.isNotEmpty() || report.totalMoneyChanged) {
+                    Text(t(tr, "report_changed_header"), color = kWarn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                    if (report.totalMoneyChanged) {
+                        Text(
+                            "${t(tr, "report_total_money")}: ${m(report.cachedTotalMoneyMinor)} → ${m(report.incomeTotalMinor)}",
+                            color = th.fg, fontSize = 13.sp
+                        )
+                    }
+                    report.changedCategories.forEach {
+                        Text(
+                            "${name(it.name)}: ${m(it.cachedMinor)} → ${m(it.entriesMinor)}",
+                            color = th.fg, fontSize = 13.sp
+                        )
+                    }
+                }
+                if (report.archivedCategories.isNotEmpty()) {
+                    Text(
+                        t(tr, "report_archived").replace("{names}", report.archivedCategories.joinToString(", ")),
+                        color = th.fg.copy(alpha = 0.8f), fontSize = 13.sp
+                    )
+                }
+                if (report.roundedAmounts > 0) {
+                    Text(
+                        t(tr, "report_rounded").replace("{n}", report.roundedAmounts.toString()),
+                        color = th.fg.copy(alpha = 0.8f), fontSize = 13.sp
+                    )
+                }
+                if (report.unreadableDates.isNotEmpty()) {
+                    Text(
+                        t(tr, "report_bad_dates").replace("{dates}", report.unreadableDates.joinToString(", ")),
+                        color = th.fg.copy(alpha = 0.8f), fontSize = 13.sp
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text(t(tr, "ok"), color = th.accent, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        containerColor = th.cardBg,
+        shape = RoundedCornerShape(24.dp)
+    )
+}
