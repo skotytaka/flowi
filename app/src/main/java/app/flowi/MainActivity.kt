@@ -1,5 +1,7 @@
 package app.flowi
 
+import android.content.ComponentName
+import android.content.Intent
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.compose.setContent
@@ -9,7 +11,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.lifecycleScope
+import app.flowi.ui.lock.ForgotPinDialog
+import app.flowi.ui.theme.AppThemeData
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -40,6 +52,25 @@ class MainActivity : FragmentActivity() {
             val settings by main.settings.collectAsStateWithLifecycle()
             val report   by main.report.collectAsStateWithLifecycle()
             val locked   by lock.locked.collectAsStateWithLifecycle()
+            var forgot   by remember { mutableStateOf(false) }
+            var resetting by remember { mutableStateOf(false) }
+            var resetError by remember { mutableStateOf<String?>(null) }
+
+            /** Lock screen, with "Forgot PIN?" leading to a full reset. */
+            @Composable
+            fun Locked(theme: String, th: AppThemeData, tr: Map<String, String>) {
+                LockScreen(lock, theme, th, tr, onForgot = { resetError = null; forgot = true })
+                if (forgot) ForgotPinDialog(th, tr, resetting, resetError, onDismiss = { forgot = false }) {
+                    resetting = true
+                    lifecycleScope.launch {
+                        val failed = withContext(Dispatchers.IO) {
+                            (application as FlowiApplication).container.appReset().wipe()
+                        }
+                        if (failed.isEmpty()) restartFresh()
+                        else { resetting = false; resetError = t(tr, "reset_failed").replace("{steps}", failed.joinToString()) }
+                    }
+                }
+            }
 
             CompositionLocalProvider(LocalLockManager provides lock) {
                 when (val b = boot) {
@@ -48,7 +79,7 @@ class MainActivity : FragmentActivity() {
                     )
                     is Boot.MigrationFailed -> FlowiThemed(AppSettings()) { th, tr ->
                         if (locked) {
-                            LockScreen(lock, AppSettings().theme, th, tr, onForgot = null)
+                            Locked(AppSettings().theme, th, tr)
                             return@FlowiThemed
                         }
                         val exportOld = rememberLockAwareLauncher(
@@ -74,7 +105,7 @@ class MainActivity : FragmentActivity() {
                         FlowiThemed(s) { th, tr ->
                             if (locked) {
                                 // the app's screens are not composed while locked
-                                LockScreen(lock, s.theme, th, tr, onForgot = null)
+                                Locked(s.theme, th, tr)
                             } else {
                                 FlowiApp(s, th, tr)
                                 report?.let { r ->
@@ -86,5 +117,11 @@ class MainActivity : FragmentActivity() {
                 }
             }
         }
+    }
+
+    /** Starts Flowi again in a new process, as after a fresh install. */
+    private fun restartFresh() {
+        startActivity(Intent.makeRestartActivityTask(ComponentName(this, MainActivity::class.java)))
+        Runtime.getRuntime().exit(0)
     }
 }

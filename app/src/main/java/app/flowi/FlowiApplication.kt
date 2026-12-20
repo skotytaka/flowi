@@ -2,6 +2,10 @@ package app.flowi
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
+import androidx.work.WorkManager
+import app.flowi.data.security.AndroidKeyDeleter
+import app.flowi.data.security.AppReset
 import androidx.lifecycle.ProcessLifecycleOwner
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
@@ -46,6 +50,22 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val settings = SettingsRepository(database, SecretBox(KeystoreSecretCipher()))
     val budget = BudgetRepository(database, clock)
     val backup = BackupRepository(database, settings, BuildConfig.VERSION_NAME, clock)
+
+    /** "Forgot PIN": wipes everything back to a fresh install. */
+    fun appReset() = AppReset(
+        db = database,
+        prefs = listOf(SecurityPrefs.FILE, BackupRepository.LEGACY_PREFS_FILE)
+            .map { appContext.getSharedPreferences(it, Context.MODE_PRIVATE) },
+        dirs = listOf(appContext.filesDir, appContext.cacheDir),
+        keys = AndroidKeyDeleter(),
+        cancelBackgroundWork = { WorkManager.getInstance(appContext).cancelAllWork() },
+        releaseFolderAccess = {
+            val cr = appContext.contentResolver
+            cr.persistedUriPermissions.forEach {
+                cr.releasePersistableUriPermission(it.uri, Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+            }
+        },
+    )
 }
 
 /** ViewModel factory that hands the [AppContainer] to [create]. */
