@@ -50,6 +50,9 @@ import kotlinx.coroutines.launch
 fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, String>) {
     val st     by vm.settings.collectAsState()
     val apiKey by vm.apiKey.collectAsState()
+    // What is being typed; the saved (encrypted) key is shown until then
+    var keyField by remember { mutableStateOf<String?>(null) }
+    val keyShown = keyField ?: apiKey
     val sym = kCurrencies[st.currency] ?: "$"
     var showReset        by remember { mutableStateOf(false) }
     var langExpanded     by remember { mutableStateOf(false) }
@@ -268,7 +271,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             AccordionSection(
                 title    = t(tr, "ai_settings"),
                 subtitle = (kAiProviders[st.aiProvider] ?: st.aiProvider) +
-                           if (apiKey.isBlank()) "" else " ✓",
+                           if (keyShown.isBlank()) "" else " ✓",
                 expanded = aiExpanded,
                 th       = th,
                 onToggle = { aiExpanded = !aiExpanded }
@@ -286,8 +289,8 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                 ) { vm.setAiProvider(it) }
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
-                    value = apiKey,
-                    onValueChange = { vm.setApiKey(it) },
+                    value = keyShown,
+                    onValueChange = { keyField = it; vm.setApiKey(it) },
                     label = { Text(t(tr, "ai_api_key")) },
                     singleLine = true,
                     colors = otfColors(th),
@@ -295,13 +298,13 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                     modifier = Modifier.fillMaxWidth(),
                     trailingIcon = {
                         // v0.9.1: one tap wipes the stored key
-                        if (apiKey.isNotEmpty()) {
+                        if (keyShown.isNotEmpty()) {
                             Icon(
                                 Icons.Default.Delete, contentDescription = t(tr, "delete"),
                                 tint = kBad.copy(alpha = 0.8f),
                                 modifier = Modifier
                                     .size(20.dp)
-                                    .clickable { vm.setApiKey("") }
+                                    .clickable { keyField = ""; vm.setApiKey("") }
                             )
                         }
                     }

@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
+import app.flowi.data.crypto.KeystoreSecretCipher
+import app.flowi.data.crypto.SecretBox
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.repository.BackupRepository
 import app.flowi.data.repository.BudgetRepository
@@ -21,7 +23,7 @@ class FlowiApplication : Application() {
 class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone()) {
     val appContext: Context = context.applicationContext
     val database: FlowiDatabase = FlowiDatabase.get(appContext)
-    val settings = SettingsRepository(database)
+    val settings = SettingsRepository(database, SecretBox(KeystoreSecretCipher()))
     val budget = BudgetRepository(database, clock)
     val backup = BackupRepository(database, settings, BuildConfig.VERSION_NAME, clock)
 }

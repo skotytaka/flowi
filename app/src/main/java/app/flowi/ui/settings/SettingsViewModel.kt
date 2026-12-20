@@ -8,6 +8,11 @@ import app.flowi.AppContainer
 import app.flowi.data.legacy.MigrationReport
 import app.flowi.domain.model.AppSettings
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -28,7 +33,20 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setCurrency(name: String) = viewModelScope.launch { c.settings.setCurrency(name) }
     fun setMonthResetDay(day: Int) = viewModelScope.launch { c.settings.setMonthResetDay(day) }
     fun setAiProvider(key: String) = viewModelScope.launch { c.settings.setAiProvider(key) }
-    fun setApiKey(key: String) = viewModelScope.launch { c.settings.setApiKey(key) }
+    // Typing in the key field: the latest value is encrypted and saved after a
+    // short pause, so not every keystroke goes through the Keystore.
+    private val keyEdits = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    init {
+        viewModelScope.launch {
+            keyEdits.collectLatest { key ->
+                delay(400)
+                withContext(NonCancellable) { c.settings.setApiKey(key.trim()) }
+            }
+        }
+    }
+
+    fun setApiKey(key: String) { keyEdits.tryEmit(key) }
 
     /** Writes a backup to [uri]. */
     suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {

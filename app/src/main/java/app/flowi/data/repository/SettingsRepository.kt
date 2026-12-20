@@ -1,16 +1,25 @@
 package app.flowi.data.repository
 
+import android.util.Log
+import androidx.room.withTransaction
+import app.flowi.data.crypto.SecretBox
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.db.SettingEntity
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.db.toAppSettings
 import app.flowi.domain.model.AppSettings
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 
-/** Language, theme, currency, reset day and the AI provider and key. */
-class SettingsRepository(private val db: FlowiDatabase) {
+/**
+ * Language, theme, currency, reset day and the AI provider and key.
+ * Secrets (the API key, the auto-backup password) are stored encrypted with a
+ * Keystore key, as "v1:" + base64(iv || ciphertext).
+ */
+class SettingsRepository(private val db: FlowiDatabase, private val secrets: SecretBox) {
 
     private val dao get() = db.settingDao()
 
@@ -29,13 +38,41 @@ class SettingsRepository(private val db: FlowiDatabase) {
     suspend fun setMonthResetDay(day: Int) = put(SettingKeys.MONTH_RESET_DAY, day.coerceIn(1, 31).toString())
     suspend fun setAiProvider(key: String) = put(SettingKeys.AI_PROVIDER, key)
 
+    // ── Secrets ──
+
+    /** Decrypted value of an encrypted setting; "" when unset or unreadable. */
+    private fun open(sealed: String?, key: String): String {
+        if (sealed.isNullOrEmpty()) return ""
+        return runCatching { secrets.open(sealed) }
+            .onFailure { Log.e("Flowi", "Could not decrypt $key", it) }
+            .getOrDefault("")
+    }
+
+    suspend fun getSecret(key: String): String = open(dao.get(key), key)
+
+    suspend fun putSecret(key: String, value: String) {
+        if (value.isEmpty()) dao.remove(key) else put(key, secrets.seal(value))
+    }
+
     /** The AI provider's API key, "" when none is set. */
     fun observeApiKey(): Flow<String> =
-        observeAll().map { it[SettingKeys.AI_API_KEY].orEmpty() }.distinctUntilChanged()
+        observeAll().map { it[SettingKeys.AI_API_KEY_ENC] }.distinctUntilChanged()
+            .map { open(it, SettingKeys.AI_API_KEY_ENC) }
+            .flowOn(Dispatchers.Default)
 
-    suspend fun apiKey(): String = dao.get(SettingKeys.AI_API_KEY).orEmpty()
+    suspend fun apiKey(): String = getSecret(SettingKeys.AI_API_KEY_ENC)
 
-    suspend fun setApiKey(key: String) {
-        if (key.isEmpty()) dao.remove(SettingKeys.AI_API_KEY) else put(SettingKeys.AI_API_KEY, key)
+    suspend fun setApiKey(key: String) = putSecret(SettingKeys.AI_API_KEY_ENC, key)
+
+    /**
+     * One-time move of a plain-text API key (1.0.0-alpha01 and 0.9.x imports)
+     * to the encrypted setting. The plain value is deleted in the same
+     * transaction. Returns true if a key was moved.
+     */
+    suspend fun encryptPlainApiKey(): Boolean = db.withTransaction {
+        val plain = dao.get(SettingKeys.AI_API_KEY) ?: return@withTransaction false
+        if (plain.isNotEmpty()) put(SettingKeys.AI_API_KEY_ENC, secrets.seal(plain))
+        dao.remove(SettingKeys.AI_API_KEY)
+        plain.isNotEmpty()
     }
 }

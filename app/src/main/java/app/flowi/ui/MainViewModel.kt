@@ -52,6 +52,9 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
                 return@launch
             }
             c.budget.ensureUnallocated()
+            // 1.0.0-alpha01 kept the API key in plain text
+            runCatching { c.settings.encryptPlainApiKey() }
+                .onFailure { Log.e("Flowi", "Could not encrypt the API key; left as it was", it) }
             _report.value = c.backup.pendingReport()
             _boot.value = Boot.Ready
         }

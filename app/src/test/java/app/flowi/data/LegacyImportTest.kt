@@ -20,6 +20,7 @@ import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.TxnType
 import app.flowi.domain.model.sumMoney
+import app.flowi.testutil.fakeSecretBox
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.time.Clock
@@ -56,7 +57,7 @@ class LegacyImportTest {
 
     @Before fun setUp() {
         db = Room.inMemoryDatabaseBuilder(ctx, FlowiDatabase::class.java).allowMainThreadQueries().build()
-        settings = SettingsRepository(db)
+        settings = SettingsRepository(db, fakeSecretBox())
         budget = BudgetRepository(db, clock)
         storage = BackupRepository(db, settings, "test", clock)
     }
