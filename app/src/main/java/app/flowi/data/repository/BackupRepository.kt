@@ -37,6 +37,10 @@ class BackupRepository(
     private val accounts get() = db.accountDao()
     private val transfers get() = db.transferDao()
     private val rates get() = db.fxRateDao()
+    private val tagDao get() = db.tagDao()
+    private val recurring get() = db.recurringDao()
+    private val templates get() = db.templateDao()
+    private val savedFilters get() = db.savedFilterDao()
 
     // ── Export ──
 
@@ -47,6 +51,10 @@ class BackupRepository(
             categories.all(), txns.all(), s,
             accounts = accounts.all(), groups = accounts.groups(),
             transfers = transfers.all(), manualRates = rates.manual(),
+            tags = tagDao.all(), txnTags = tagDao.txnTags(),
+            rules = recurring.rules(), ruleTags = tagDao.ruleTags(), occurrences = recurring.occurrences(),
+            templates = templates.all(), templateTags = tagDao.templateTags(),
+            savedFilters = savedFilters.all(),
         )
     }
 
@@ -121,6 +129,10 @@ class BackupRepository(
         val snap = input.withDefaultAccount()
         snap.validate()
         db.withTransaction {
+            recurring.deleteAllRules()          // occurrences and rule tags go with them
+            templates.deleteAll()
+            savedFilters.deleteAll()
+            tagDao.deleteAll()                  // entry tags go with them
             transfers.deleteAll()
             txns.deleteAll()
             categories.deleteAll()
@@ -129,10 +141,18 @@ class BackupRepository(
             rates.clearAllManual()
             accounts.insertGroups(snap.groups)
             accounts.insertAll(snap.accounts)
-            categories.insertAll(snap.categories)
+            categories.insertAll(snap.categoriesInInsertOrder)
             txns.insertAll(snap.txns)
             transfers.insertAll(snap.transfers)
             rates.upsertAll(snap.manualRates)
+            tagDao.insertAll(snap.tags)
+            tagDao.insertTxnTags(snap.txnTags)
+            recurring.insertRules(snap.rules)
+            tagDao.insertRuleTags(snap.ruleTags)
+            recurring.insertOccurrences(snap.occurrences)
+            templates.insertAll(snap.templates)
+            tagDao.insertTemplateTags(snap.templateTags)
+            savedFilters.insertAll(snap.savedFilters)
             db.settingDao().putAll(snap.settings.filterKeys { it in SettingKeys.DATA_KEYS }.map { (k, v) -> SettingEntity(k, v) })
             // the last-used account may not exist any more
             db.settingDao().remove(SettingKeys.LAST_ACCOUNT)
@@ -156,6 +176,9 @@ class BackupRepository(
         val stored = DataSnapshot(categories.all(), txns.all(), emptyMap(), accounts.all(), accounts.groups(), transfers.all())
         check(stored.accounts.size == snap.accounts.size, "account count")
         check(stored.balances() == snap.balances(), "account balances")
+        check(tagDao.txnTags().size == snap.txnTags.size && tagDao.all().size == snap.tags.size, "tags")
+        check(recurring.rules().size == snap.rules.size && recurring.occurrences().size == snap.occurrences.size, "recurring rules")
+        check(templates.all().size == snap.templates.size && savedFilters.all().size == snap.savedFilters.size, "favourites and filters")
     }
 
     // ── One-time move of the 0.9.7 SharedPreferences data ──

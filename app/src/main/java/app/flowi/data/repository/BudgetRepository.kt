@@ -8,6 +8,7 @@ import app.flowi.data.db.SettingEntity
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.db.TxnEntity
+import app.flowi.data.db.TxnTagEntity
 import app.flowi.data.db.toDomain
 import app.flowi.data.db.toEntity
 import app.flowi.domain.budget.BudgetCalculator
@@ -49,22 +50,26 @@ class BudgetRepository(
     private val transfers get() = db.transferDao()
     private val settingDao get() = db.settingDao()
 
+    private val tagDao get() = db.tagDao()
+    private val recurring get() = db.recurringDao()
+    private val templates get() = db.templateDao()
+    private val savedFilters get() = db.savedFilterDao()
+
     fun observe(): Flow<BudgetData> =
         combine(
-            categories.observeAll(), txns.observeAll(), accounts.observeAll(),
-            accounts.observeGroups(), transfers.observeAll(),
-        ) { c, t, a, g, tr ->
-            BudgetData(
-                c.map { it.toDomain() }, t.map { it.toDomain() }, a.map { it.toDomain() },
-                g.map { it.toDomain() }, tr.map { it.toDomain() },
-            )
+            combine(categories.observeAll(), txns.observeAll(), tagDao.observeTxnTags(), tagDao.observeAll()) { c, t, tt, tags ->
+                BudgetData(c.map { it.toDomain() }, t.toDomain(tt), tags = tags.map { it.toDomain() })
+            },
+            combine(accounts.observeAll(), accounts.observeGroups(), transfers.observeAll()) { a, g, tr -> Triple(a, g, tr) },
+        ) { d, (a, g, tr) ->
+            d.copy(accounts = a.map { it.toDomain() }, groups = g.map { it.toDomain() }, transfers = tr.map { it.toDomain() })
         }
 
     suspend fun snapshot(): BudgetData = db.withTransaction {
         BudgetData(
-            categories.all().map { it.toDomain() }, txns.all().map { it.toDomain() },
+            categories.all().map { it.toDomain() }, txns.all().toDomain(tagDao.txnTags()),
             accounts.all().map { it.toDomain() }, accounts.groups().map { it.toDomain() },
-            transfers.all().map { it.toDomain() },
+            transfers.all().map { it.toDomain() }, tagDao.all().map { it.toDomain() },
         )
     }
 
@@ -204,13 +209,24 @@ class BudgetRepository(
     /** Deletes one entry and returns it exactly as it was (for undo), or null if it did not exist. */
     suspend fun deleteTxn(id: Long): Txn? = db.withTransaction {
         val old = txns.byId(id) ?: return@withTransaction null
+        val tags = tagDao.tagsOf(id).sorted()
+        val links = recurring.occurrences().filter { it.txnId == id }
         txns.deleteById(id)
-        old.toDomain()
+        old.toDomain(tags).also { deletedOccurrenceLinks[id] = links }
     }
 
-    /** Puts deleted entries back with their original ids. */
+    /** Occurrence rows that pointed at a deleted entry (relinked on undo). */
+    private val deletedOccurrenceLinks = java.util.concurrent.ConcurrentHashMap<Long, List<app.flowi.data.db.RecurringOccurrenceEntity>>()
+
+    /** Puts deleted entries back with their original ids, tags and recurring link. */
     suspend fun restoreTxns(rows: List<Txn>): Boolean = runCatching {
-        db.withTransaction { txns.insertAll(rows.map { it.toEntity() }) }
+        db.withTransaction {
+            txns.insertAll(rows.map { it.toEntity() })
+            tagDao.insertTxnTags(rows.flatMap { t -> t.tags.filter { tagDao.byId(it) != null }.map { TxnTagEntity(t.id, it) } })
+            rows.forEach { t ->
+                deletedOccurrenceLinks.remove(t.id)?.forEach { o -> recurring.occurrence(o.id)?.let { recurring.updateOccurrence(it.copy(txnId = t.id)) } }
+            }
+        }
     }.isSuccess
 
     // ── Categories ──
@@ -263,7 +279,7 @@ class BudgetRepository(
     suspend fun deleteCategory(id: Long): CategoryDeletion? = db.withTransaction {
         val row = categories.byId(id) ?: return@withTransaction null
         if (row.isUnallocated || row.archivedAt != 0L) return@withTransaction null
-        if (txns.countInCategory(id) > 0) {
+        if (txns.countInCategory(id) > 0 || recurring.rulesInCategory(id) > 0) {
             // archived_at must be unique per name: use the clock, but never reuse a value
             val stamp = maxOf(clock.millis(), categories.maxArchivedAt() + 1)
             categories.update(row.copy(archivedAt = stamp))
@@ -354,11 +370,16 @@ class BudgetRepository(
     }
 
     /**
-     * Removes every entry, transfer, category, account and account group.
+     * Removes every entry, transfer, category, account and account group,
+     * recurring rule, favourite, tag and saved filter.
      * The Unallocated row stays and one empty default account is created.
      * Settings (and exchange rates) are kept.
      */
     suspend fun deleteEverything() = db.withTransaction {
+        recurring.deleteAllRules()
+        templates.deleteAll()
+        savedFilters.deleteAll()
+        tagDao.deleteAll()
         transfers.deleteAll()
         txns.deleteAll()
         categories.deleteAllButUnallocated()

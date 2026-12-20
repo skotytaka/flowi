@@ -7,17 +7,31 @@ import app.flowi.data.db.FxRateEntity
 import app.flowi.data.db.TransferEntity
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.db.TxnEntity
+import app.flowi.data.db.QuickTemplateEntity
+import app.flowi.data.db.RecurringOccurrenceEntity
+import app.flowi.data.db.RecurringRuleEntity
+import app.flowi.data.db.RuleTagEntity
+import app.flowi.data.db.SavedFilterEntity
+import app.flowi.data.db.TagEntity
+import app.flowi.data.db.TemplateTagEntity
+import app.flowi.data.db.TxnTagEntity
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.Instant
 
 /**
- * Flowi backup file, format version 3 (1.0.0-alpha04 and later):
+ * Flowi backup file, format version 4 (1.0.0-alpha05 and later):
  * ```
- * {"format":"flowi-backup","version":3,"app_version":"1.0.0","created_utc":"2026-12-20T19:00:00Z",
+ * {"format":"flowi-backup","version":4,"app_version":"1.0.0","created_utc":"2026-12-20T19:00:00Z",
  *  "data":{"categories":[…],"txns":[…],"settings":{…},
- *          "accounts":[…],"account_groups":[…],"transfers":[…],"manual_rates":[…]}}
+ *          "accounts":[…],"account_groups":[…],"transfers":[…],"manual_rates":[…],
+ *          "tags":[…],"recurring_rules":[…],"recurring_occurrences":[…],
+ *          "quick_templates":[…],"saved_filters":[…]}}
  * ```
+ * Entries carry note, place, photo (a file name: the photo itself is only in
+ * a full .zip backup) and tag ids; categories carry parent_id. Rules and
+ * favourites carry their tag ids. Format 3 files have none of these.
+ *
  * Amounts are integer hundredths in the account's currency, percents integer
  * basis points, rates decimal strings. Secrets (API keys, the auto-backup
  * password) and downloaded rates are never written.
@@ -27,7 +41,7 @@ import java.time.Instant
  */
 object BackupFormat {
     const val FORMAT = "flowi-backup"
-    const val VERSION = 3
+    const val VERSION = 4
 
     /** True if [json] is a new-format backup (otherwise it may be a 0.9.x file). */
     fun isFlowiBackup(json: JSONObject): Boolean = json.optString("format") == FORMAT
@@ -41,8 +55,10 @@ object BackupFormat {
                 c.valueMinor?.let { put("value_minor", it) }
                 put("overdraft", c.overdraft); put("kind", c.kind); put("sort_order", c.sortOrder)
                 put("unallocated", c.isUnallocated); put("archived_at", c.archivedAt)
+                c.parentId?.let { put("parent_id", it) }
             })
         }
+        val tagsByTxn = snapshot.txnTags.groupBy({ it.txnId }, { it.tagId })
         val txns = JSONArray()
         snapshot.txns.forEach { t ->
             txns.put(JSONObject().apply {
@@ -51,6 +67,8 @@ object BackupFormat {
                 put("source", t.source); put("amount_minor", t.amountMinor); put("description", t.description)
                 put("date", t.date); put("split_group", t.splitGroup); put("seq", t.seq)
                 put("account_id", t.accountId)
+                put("note", t.note); put("place", t.place); put("photo", t.photoPath)
+                tagsByTxn[t.id]?.let { put("tags", JSONArray(it.sorted())) }
             })
         }
         val accounts = JSONArray()
@@ -79,6 +97,43 @@ object BackupFormat {
             rates.put(JSONObject().put("base", r.base).put("quote", r.quote).put("rate", r.rate)
                 .put("rate_date", r.rateDate).put("set_at", r.fetchedAt))
         }
+        val tags = JSONArray()
+        snapshot.tags.forEach { tags.put(JSONObject().put("id", it.id).put("name", it.name)) }
+        val tagsByRule = snapshot.ruleTags.groupBy({ it.ruleId }, { it.tagId })
+        val rules = JSONArray()
+        snapshot.rules.forEach { r ->
+            rules.put(JSONObject().apply {
+                put("id", r.id); put("type", r.type); put("amount_minor", r.amountMinor); put("account_id", r.accountId)
+                r.categoryId?.let { put("category_id", it) }
+                put("source", r.source); put("description", r.description); put("note", r.note)
+                put("frequency", r.frequency); put("interval", r.interval); put("weekday", r.weekday); put("month_day", r.monthDay)
+                put("start_date", r.startDate); r.endDate?.let { put("end_date", it) }; r.maxCount?.let { put("max_count", it) }
+                put("mode", r.mode); r.generatedUntil?.let { put("generated_until", it) }
+                put("paused", r.paused); put("created_at", r.createdAt)
+                put("tags", JSONArray((tagsByRule[r.id] ?: emptyList()).sorted()))
+            })
+        }
+        val occurrences = JSONArray()
+        snapshot.occurrences.forEach { o ->
+            occurrences.put(JSONObject().apply {
+                put("id", o.id); put("rule_id", o.ruleId); put("date", o.occurrenceDate); put("status", o.status)
+                o.txnId?.let { put("txn_id", it) }; put("created_at", o.createdAt)
+            })
+        }
+        val tagsByTemplate = snapshot.templateTags.groupBy({ it.templateId }, { it.tagId })
+        val templates = JSONArray()
+        snapshot.templates.forEach { t ->
+            templates.put(JSONObject().apply {
+                put("id", t.id); put("type", t.type); t.amountMinor?.let { put("amount_minor", it) }
+                t.categoryId?.let { put("category_id", it) }; t.accountId?.let { put("account_id", it) }
+                put("source", t.source); put("description", t.description); put("sort_order", t.sortOrder)
+                put("tags", JSONArray((tagsByTemplate[t.id] ?: emptyList()).sorted()))
+            })
+        }
+        val filters = JSONArray()
+        snapshot.savedFilters.forEach { f ->
+            filters.put(JSONObject().put("id", f.id).put("name", f.name).put("spec", f.spec).put("sort_order", f.sortOrder))
+        }
         val settings = JSONObject()
         snapshot.settings.filterKeys { it in SettingKeys.DATA_KEYS }.forEach { (k, v) -> settings.put(k, v) }
         return JSONObject()
@@ -88,7 +143,9 @@ object BackupFormat {
             .put("created_utc", createdUtc.toString())
             .put("data", JSONObject().put("categories", cats).put("txns", txns).put("settings", settings)
                 .put("accounts", accounts).put("account_groups", groups).put("transfers", transfers)
-                .put("manual_rates", rates))
+                .put("manual_rates", rates)
+                .put("tags", tags).put("recurring_rules", rules).put("recurring_occurrences", occurrences)
+                .put("quick_templates", templates).put("saved_filters", filters))
             .toString(2)
     }
 
@@ -112,12 +169,15 @@ object BackupFormat {
                     sortOrder = o.optInt("sort_order", 0),
                     isUnallocated = o.optBoolean("unallocated", false),
                     archivedAt = o.optLong("archived_at", 0L),
+                    parentId = if (version >= 4 && o.has("parent_id")) o.getLong("parent_id") else null,
                 )
             }
         }
+        val txnTags = ArrayList<TxnTagEntity>()
         val txns = data.getJSONArray("txns").let { a ->
             (0 until a.length()).map { i ->
                 val o = a.getJSONObject(i)
+                if (version >= 4) o.optJSONArray("tags")?.let { ids -> (0 until ids.length()).forEach { txnTags += TxnTagEntity(o.getLong("id"), ids.getLong(it)) } }
                 TxnEntity(
                     id = o.getLong("id"),
                     type = o.getString("type"),
@@ -129,6 +189,9 @@ object BackupFormat {
                     splitGroup = o.optString("split_group", ""),
                     seq = o.optLong("seq", 0L),
                     accountId = if (version >= 3) o.getLong("account_id") else DataSnapshot.DEFAULT_ACCOUNT_ID,
+                    note = if (version >= 4) o.optString("note", "") else "",
+                    place = if (version >= 4) o.optString("place", "") else "",
+                    photoPath = if (version >= 4) o.optString("photo", "") else "",
                 )
             }
         }
@@ -165,6 +228,52 @@ object BackupFormat {
                 rateDate = o.getString("rate_date"), fetchedAt = o.optLong("set_at", 0L), isManual = true,
             )
         }
-        return DataSnapshot(cats, txns, settings, accounts, groups, transfers, rates).withDefaultAccount()
+        if (version < 4) return DataSnapshot(cats, txns, settings, accounts, groups, transfers, rates).withDefaultAccount()
+
+        fun ids(o: JSONObject): List<Long> = o.optJSONArray("tags")?.let { a -> (0 until a.length()).map { a.getLong(it) } } ?: emptyList()
+        val tags = objects("tags").map { o -> TagEntity(o.getLong("id"), o.getString("name")) }
+        val ruleTags = ArrayList<RuleTagEntity>()
+        val rules = objects("recurring_rules").map { o ->
+            ids(o).forEach { ruleTags += RuleTagEntity(o.getLong("id"), it) }
+            RecurringRuleEntity(
+                id = o.getLong("id"), type = o.getString("type"), amountMinor = o.getLong("amount_minor"),
+                accountId = o.getLong("account_id"), categoryId = if (o.has("category_id")) o.getLong("category_id") else null,
+                source = o.optString("source", ""), description = o.optString("description", ""), note = o.optString("note", ""),
+                frequency = o.getString("frequency"), interval = o.optInt("interval", 1), weekday = o.optInt("weekday", 0),
+                monthDay = o.optInt("month_day", 0), startDate = o.getString("start_date"),
+                endDate = if (o.has("end_date")) o.getString("end_date") else null,
+                maxCount = if (o.has("max_count")) o.getInt("max_count") else null,
+                mode = o.optString("mode", "auto"),
+                generatedUntil = if (o.has("generated_until")) o.getString("generated_until") else null,
+                paused = o.optBoolean("paused", false), createdAt = o.optLong("created_at", 0L),
+            )
+        }
+        val occurrences = objects("recurring_occurrences").map { o ->
+            RecurringOccurrenceEntity(
+                id = o.getLong("id"), ruleId = o.getLong("rule_id"), occurrenceDate = o.getString("date"),
+                status = o.getString("status"), txnId = if (o.has("txn_id")) o.getLong("txn_id") else null,
+                createdAt = o.optLong("created_at", 0L),
+            )
+        }
+        val templateTags = ArrayList<TemplateTagEntity>()
+        val templates = objects("quick_templates").map { o ->
+            ids(o).forEach { templateTags += TemplateTagEntity(o.getLong("id"), it) }
+            QuickTemplateEntity(
+                id = o.getLong("id"), type = o.optString("type", "EXPENSE"),
+                amountMinor = if (o.has("amount_minor")) o.getLong("amount_minor") else null,
+                categoryId = if (o.has("category_id")) o.getLong("category_id") else null,
+                accountId = if (o.has("account_id")) o.getLong("account_id") else null,
+                source = o.optString("source", ""), description = o.optString("description", ""),
+                sortOrder = o.optInt("sort_order", 0),
+            )
+        }
+        val filters = objects("saved_filters").map { o ->
+            SavedFilterEntity(o.getLong("id"), o.getString("name"), o.getString("spec"), o.optInt("sort_order", 0))
+        }
+        return DataSnapshot(
+            cats, txns, settings, accounts, groups, transfers, rates,
+            tags = tags, txnTags = txnTags, rules = rules, ruleTags = ruleTags, occurrences = occurrences,
+            templates = templates, templateTags = templateTags, savedFilters = filters,
+        ).withDefaultAccount()
     }
 }

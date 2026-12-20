@@ -33,7 +33,45 @@ object Migrations {
         override fun migrate(connection: SQLiteConnection) = statements1to2().forEach { connection.execSQL(it) }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2)
+    /**
+     * v2 → v3: recurring rules and occurrences, tags, subcategories, quick-add
+     * favourites, saved filters; a note, photo and place on every entry.
+     * Only adds: existing rows and ids are untouched (new columns are empty,
+     * every category stays top-level).
+     */
+    val MIGRATION_2_3 = object : Migration(2, 3) {
+        override fun migrate(db: SupportSQLiteDatabase) = statements2to3().forEach { db.execSQL(it) }
+        override fun migrate(connection: SQLiteConnection) = statements2to3().forEach { connection.execSQL(it) }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+
+    fun statements2to3(): List<String> = listOf(
+            "ALTER TABLE `category` ADD COLUMN `parent_id` INTEGER REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION",
+            "CREATE INDEX IF NOT EXISTS `index_category_parent_id` ON `category` (`parent_id`)",
+            "ALTER TABLE `txn` ADD COLUMN `note` TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE `txn` ADD COLUMN `photo_path` TEXT NOT NULL DEFAULT ''",
+            "ALTER TABLE `txn` ADD COLUMN `place` TEXT NOT NULL DEFAULT ''",
+            "CREATE TABLE IF NOT EXISTS `tag` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL)",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_tag_name` ON `tag` (`name`)",
+            "CREATE TABLE IF NOT EXISTS `txn_tag` (`txn_id` INTEGER NOT NULL, `tag_id` INTEGER NOT NULL, PRIMARY KEY(`txn_id`, `tag_id`), FOREIGN KEY(`txn_id`) REFERENCES `txn`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`tag_id`) REFERENCES `tag`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_txn_tag_tag_id` ON `txn_tag` (`tag_id`)",
+            "CREATE TABLE IF NOT EXISTS `recurring_rule` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, `account_id` INTEGER NOT NULL, `category_id` INTEGER, `source` TEXT NOT NULL, `description` TEXT NOT NULL, `note` TEXT NOT NULL, `frequency` TEXT NOT NULL, `interval` INTEGER NOT NULL, `weekday` INTEGER NOT NULL, `month_day` INTEGER NOT NULL, `start_date` TEXT NOT NULL, `end_date` TEXT, `max_count` INTEGER, `mode` TEXT NOT NULL, `generated_until` TEXT, `paused` INTEGER NOT NULL, `created_at` INTEGER NOT NULL, FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT , FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+            "CREATE INDEX IF NOT EXISTS `index_recurring_rule_account_id` ON `recurring_rule` (`account_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_recurring_rule_category_id` ON `recurring_rule` (`category_id`)",
+            "CREATE TABLE IF NOT EXISTS `rule_tag` (`rule_id` INTEGER NOT NULL, `tag_id` INTEGER NOT NULL, PRIMARY KEY(`rule_id`, `tag_id`), FOREIGN KEY(`rule_id`) REFERENCES `recurring_rule`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`tag_id`) REFERENCES `tag`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_rule_tag_tag_id` ON `rule_tag` (`tag_id`)",
+            "CREATE TABLE IF NOT EXISTS `recurring_occurrence` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `rule_id` INTEGER NOT NULL, `occurrence_date` TEXT NOT NULL, `status` TEXT NOT NULL, `txn_id` INTEGER, `created_at` INTEGER NOT NULL, FOREIGN KEY(`rule_id`) REFERENCES `recurring_rule`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`txn_id`) REFERENCES `txn`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+            "CREATE UNIQUE INDEX IF NOT EXISTS `index_recurring_occurrence_rule_id_occurrence_date` ON `recurring_occurrence` (`rule_id`, `occurrence_date`)",
+            "CREATE INDEX IF NOT EXISTS `index_recurring_occurrence_txn_id` ON `recurring_occurrence` (`txn_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_recurring_occurrence_status` ON `recurring_occurrence` (`status`)",
+            "CREATE TABLE IF NOT EXISTS `quick_template` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `type` TEXT NOT NULL, `amount_minor` INTEGER, `category_id` INTEGER, `account_id` INTEGER, `source` TEXT NOT NULL, `description` TEXT NOT NULL, `sort_order` INTEGER NOT NULL, FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL , FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE SET NULL )",
+            "CREATE INDEX IF NOT EXISTS `index_quick_template_category_id` ON `quick_template` (`category_id`)",
+            "CREATE INDEX IF NOT EXISTS `index_quick_template_account_id` ON `quick_template` (`account_id`)",
+            "CREATE TABLE IF NOT EXISTS `template_tag` (`template_id` INTEGER NOT NULL, `tag_id` INTEGER NOT NULL, PRIMARY KEY(`template_id`, `tag_id`), FOREIGN KEY(`template_id`) REFERENCES `quick_template`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`tag_id`) REFERENCES `tag`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+            "CREATE INDEX IF NOT EXISTS `index_template_tag_tag_id` ON `template_tag` (`tag_id`)",
+            "CREATE TABLE IF NOT EXISTS `saved_filter` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `spec` TEXT NOT NULL, `sort_order` INTEGER NOT NULL)",
+    )
 
     private fun q(s: String) = "'" + s.replace("'", "''") + "'"
 

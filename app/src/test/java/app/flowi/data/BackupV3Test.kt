@@ -77,7 +77,7 @@ class BackupV3Test {
         val before = backup.snapshot()
         val json = backup.exportJson()
         val o = JSONObject(json)
-        assertEquals(3, o.getInt("version"))
+        assertEquals(BackupFormat.VERSION, o.getInt("version"))
         assertEquals(2, o.getJSONObject("data").getJSONArray("accounts").length())
         assertEquals(1, o.getJSONObject("data").getJSONArray("manual_rates").length())   // fetched rates are not exported
 

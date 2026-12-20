@@ -8,6 +8,14 @@ import app.flowi.data.db.FxRateEntity
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.db.TransferEntity
 import app.flowi.data.db.TxnEntity
+import app.flowi.data.db.QuickTemplateEntity
+import app.flowi.data.db.RecurringOccurrenceEntity
+import app.flowi.data.db.RecurringRuleEntity
+import app.flowi.data.db.RuleTagEntity
+import app.flowi.data.db.SavedFilterEntity
+import app.flowi.data.db.TagEntity
+import app.flowi.data.db.TemplateTagEntity
+import app.flowi.data.db.TxnTagEntity
 import app.flowi.domain.currency.Currencies
 import app.flowi.domain.model.TxnType
 
@@ -25,7 +33,18 @@ data class DataSnapshot(
     val groups: List<AccountGroupEntity> = emptyList(),
     val transfers: List<TransferEntity> = emptyList(),
     val manualRates: List<FxRateEntity> = emptyList(),
+    val tags: List<TagEntity> = emptyList(),
+    val txnTags: List<TxnTagEntity> = emptyList(),
+    val rules: List<RecurringRuleEntity> = emptyList(),
+    val ruleTags: List<RuleTagEntity> = emptyList(),
+    val occurrences: List<RecurringOccurrenceEntity> = emptyList(),
+    val templates: List<QuickTemplateEntity> = emptyList(),
+    val templateTags: List<TemplateTagEntity> = emptyList(),
+    val savedFilters: List<SavedFilterEntity> = emptyList(),
 ) {
+    /** Top-level categories first, so a subcategory is inserted after its parent. */
+    val categoriesInInsertOrder: List<CategoryEntity> get() = categories.sortedBy { if (it.parentId == null) 0 else 1 }
+
     val incomeCount: Int get() = txns.count { it.type == TxnType.INCOME.key }
     val expenseCount: Int get() = txns.count { it.type == TxnType.EXPENSE.key }
     val incomeTotal: Long get() = txns.filter { it.type == TxnType.INCOME.key }.sumOf { it.amountMinor }
@@ -109,6 +128,51 @@ data class DataSnapshot(
             require(tr.fromAmountMinor > 0 && tr.toAmountMinor > 0) { "transfer ${tr.id} has no amount" }
             require(tr.rate.toBigDecimalOrNull()?.signum() == 1) { "transfer ${tr.id} has an invalid rate" }
         }
+        val catById = categories.associateBy { it.id }
+        categories.forEach { c ->
+            c.parentId?.let { p ->
+                val parent = catById[p]
+                require(parent != null && parent.parentId == null && !parent.isUnallocated && !c.isUnallocated && p != c.id) {
+                    "category ${c.id} has an invalid parent"
+                }
+            }
+        }
+        val tagIds = tags.map { it.id }
+        require(tagIds.all { it > 0 } && tagIds.toSet().size == tagIds.size) { "duplicate or missing tag ids" }
+        val tagNames = tags.map { it.name.trim().lowercase() }
+        require(tagNames.all { it.isNotEmpty() } && tagNames.toSet().size == tagNames.size) { "two tags share a name" }
+        val tagSet = tagIds.toSet()
+        val txnSet = txnIds.toSet()
+        txnTags.forEach { require(it.txnId in txnSet && it.tagId in tagSet) { "an entry tag points nowhere" } }
+        val ruleIds = rules.map { it.id }
+        require(ruleIds.all { it > 0 } && ruleIds.toSet().size == ruleIds.size) { "duplicate or missing recurring rule ids" }
+        rules.forEach { r ->
+            require(r.type == TxnType.EXPENSE.key || r.type == TxnType.INCOME.key) { "rule ${r.id} has an unknown type" }
+            require(r.accountId in accountSet) { "rule ${r.id} has no valid account" }
+            if (r.type == TxnType.EXPENSE.key) require(r.categoryId != null && r.categoryId in idSet) { "rule ${r.id} has no valid category" }
+            else require(r.categoryId == null) { "income rule ${r.id} has a category" }
+            require(r.amountMinor > 0 && r.interval >= 1) { "rule ${r.id} has an invalid amount or interval" }
+            require(r.frequency in listOf("daily", "weekly", "monthly", "yearly")) { "rule ${r.id} has an unknown frequency" }
+        }
+        val ruleSet = ruleIds.toSet()
+        ruleTags.forEach { require(it.ruleId in ruleSet && it.tagId in tagSet) { "a rule tag points nowhere" } }
+        val occKeys = occurrences.map { it.ruleId to it.occurrenceDate }
+        require(occKeys.toSet().size == occKeys.size) { "a recurring date is listed twice" }
+        occurrences.forEach { o ->
+            require(o.ruleId in ruleSet) { "an occurrence has no rule" }
+            require(o.txnId == null || o.txnId in txnSet) { "an occurrence points to a missing entry" }
+        }
+        val templateIds = templates.map { it.id }
+        require(templateIds.all { it > 0 } && templateIds.toSet().size == templateIds.size) { "duplicate or missing favourite ids" }
+        templates.forEach { t ->
+            require(t.categoryId == null || t.categoryId in idSet) { "favourite ${t.id} has a missing category" }
+            require(t.accountId == null || t.accountId in accountSet) { "favourite ${t.id} has a missing account" }
+        }
+        val templateSet = templateIds.toSet()
+        templateTags.forEach { require(it.templateId in templateSet && it.tagId in tagSet) { "a favourite tag points nowhere" } }
+        val filterIds = savedFilters.map { it.id }
+        require(filterIds.all { it > 0 } && filterIds.toSet().size == filterIds.size) { "duplicate or missing saved filter ids" }
+
         manualRates.forEach { r ->
             require(r.isManual) { "only manual rates are kept in backups" }
             require(Currencies.isSupported(r.base) && Currencies.isSupported(r.quote) && r.base != r.quote) { "invalid rate pair ${r.base}/${r.quote}" }

@@ -9,6 +9,7 @@ import app.flowi.domain.model.Category
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
+import app.flowi.domain.model.Tag
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.TxnType
 
@@ -23,6 +24,7 @@ fun CategoryEntity.toDomain() = Category(
     sortOrder = sortOrder,
     isUnallocated = isUnallocated,
     archivedAt = archivedAt,
+    parentId = parentId,
 )
 
 fun Category.toEntity() = CategoryEntity(
@@ -36,9 +38,10 @@ fun Category.toEntity() = CategoryEntity(
     sortOrder = sortOrder,
     isUnallocated = isUnallocated,
     archivedAt = archivedAt,
+    parentId = parentId,
 )
 
-fun TxnEntity.toDomain() = Txn(
+fun TxnEntity.toDomain(tags: List<Long> = emptyList()) = Txn(
     id = id,
     type = TxnType.of(type),
     categoryId = categoryId,
@@ -49,6 +52,10 @@ fun TxnEntity.toDomain() = Txn(
     splitGroup = splitGroup,
     seq = seq,
     accountId = accountId,
+    note = note,
+    photoPath = photoPath,
+    place = place,
+    tags = tags,
 )
 
 fun Txn.toEntity() = TxnEntity(
@@ -62,7 +69,18 @@ fun Txn.toEntity() = TxnEntity(
     splitGroup = splitGroup,
     seq = seq,
     accountId = accountId,
+    note = note,
+    photoPath = photoPath,
+    place = place,
 )
+
+fun TagEntity.toDomain() = Tag(id, name)
+
+/** Entries with their tags (sorted by tag id). */
+fun List<TxnEntity>.toDomain(txnTags: List<TxnTagEntity>): List<Txn> {
+    val byTxn = txnTags.groupBy({ it.txnId }, { it.tagId })
+    return map { it.toDomain(byTxn[it.id]?.sorted() ?: emptyList()) }
+}
 
 fun AccountEntity.toDomain() = Account(
     id = id, name = name, icon = icon, color = color, currency = currency,

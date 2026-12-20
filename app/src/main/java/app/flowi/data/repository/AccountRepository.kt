@@ -40,7 +40,7 @@ class AccountRepository(
 
     /** True when the account has entries or transfers; its currency is then fixed. */
     suspend fun isUsed(id: Long): Boolean = db.withTransaction {
-        accounts.txnCount(id) > 0 || accounts.transferCount(id) > 0
+        accounts.txnCount(id) > 0 || accounts.transferCount(id) > 0 || db.recurringDao().rulesOnAccount(id) > 0
     }
 
     /**
@@ -81,7 +81,8 @@ class AccountRepository(
         val row = accounts.byId(id) ?: return@withTransaction null
         if (row.archivedAt != 0L) return@withTransaction null
         if (accounts.all().count { it.archivedAt == 0L } <= 1) return@withTransaction null
-        if (accounts.txnCount(id) > 0 || accounts.transferCount(id) > 0) {
+        // recurring rules keep pointing at it: archive, never delete
+        if (accounts.txnCount(id) > 0 || accounts.transferCount(id) > 0 || db.recurringDao().rulesOnAccount(id) > 0) {
             accounts.update(row.copy(archivedAt = clock.millis().coerceAtLeast(1L)))
             AccountDeletion(row.toDomain(), archived = true)
         } else {

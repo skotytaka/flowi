@@ -52,10 +52,16 @@ data class Category(
     val sortOrder: Int = 0,
     val isUnallocated: Boolean = false,
     val archivedAt: Long = 0L,
+    /** Set on a subcategory: it has no rule of its own and counts toward this parent's budget. */
+    val parentId: Long? = null,
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
     val isActive: Boolean get() = !isArchived && !isUnallocated
+    val isChild: Boolean get() = parentId != null
 }
+
+/** A free label on entries, recurring rules and favourites. */
+data class Tag(val id: Long, val name: String)
 
 /** An income or an expense. Expenses always have a category; incomes have a source. */
 data class Txn(
@@ -71,6 +77,12 @@ data class Txn(
     val seq: Long = 0,
     /** The account; [amount] is in that account's currency. */
     val accountId: Long = 0,
+    val note: String = "",
+    /** File name in app-private storage, "" = no photo. */
+    val photoPath: String = "",
+    val place: String = "",
+    /** Tag ids. */
+    val tags: List<Long> = emptyList(),
 ) {
     val isExpense: Boolean get() = type == TxnType.EXPENSE
     val isIncome: Boolean get() = type == TxnType.INCOME
@@ -126,7 +138,10 @@ data class BudgetData(
     val accounts: List<Account> = emptyList(),
     val groups: List<AccountGroup> = emptyList(),
     val transfers: List<Transfer> = emptyList(),
+    val tags: List<Tag> = emptyList(),
 ) {
+    fun tag(id: Long): Tag? = tags.firstOrNull { it.id == id }
+
     /** Active accounts in the user's order. */
     val activeAccounts: List<Account> get() = accounts.filter { !it.isArchived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     fun account(id: Long?): Account? = id?.let { i -> accounts.firstOrNull { it.id == i } }

@@ -16,8 +16,10 @@ import androidx.room.RoomDatabase
     entities = [
         CategoryEntity::class, TxnEntity::class, SettingEntity::class,
         AccountGroupEntity::class, AccountEntity::class, TransferEntity::class, FxRateEntity::class,
+        TagEntity::class, TxnTagEntity::class, RecurringRuleEntity::class, RuleTagEntity::class,
+        RecurringOccurrenceEntity::class, QuickTemplateEntity::class, TemplateTagEntity::class, SavedFilterEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class FlowiDatabase : RoomDatabase() {
@@ -27,6 +29,10 @@ abstract class FlowiDatabase : RoomDatabase() {
     abstract fun accountDao(): AccountDao
     abstract fun transferDao(): TransferDao
     abstract fun fxRateDao(): FxRateDao
+    abstract fun tagDao(): TagDao
+    abstract fun recurringDao(): RecurringDao
+    abstract fun templateDao(): TemplateDao
+    abstract fun savedFilterDao(): SavedFilterDao
 
     companion object {
         const val NAME = "flowi.db"

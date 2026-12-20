@@ -7,7 +7,11 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v2 (Flowi 1.0.0, Phase 3): v1 plus accounts, account groups,
+ * Schema v3 (Flowi 1.0.0, Phase 4): v2 plus recurring rules and their
+ * occurrences, tags, subcategories (category.parent_id), quick-add
+ * favourites, saved filters, and a note, photo and place on every entry.
+ *
+ * Schema v2 (Phase 3): v1 plus accounts, account groups,
  * transfers and exchange rates; every entry belongs to an account.
  *
  * Money is Long minor units (cents). Percent values are Int basis points.
@@ -27,7 +31,12 @@ import androidx.room.PrimaryKey
  */
 @Entity(
     tableName = "category",
-    indices = [Index(value = ["name", "archived_at"], unique = true)]
+    foreignKeys = [
+        // NO ACTION, not RESTRICT: checked at the end of each statement, so
+        // "delete every category" in one statement works with subcategories
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["parent_id"], onDelete = ForeignKey.NO_ACTION)
+    ],
+    indices = [Index(value = ["name", "archived_at"], unique = true), Index("parent_id")]
 )
 data class CategoryEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -45,6 +54,11 @@ data class CategoryEntity(
     @ColumnInfo(name = "is_unallocated") val isUnallocated: Boolean = false,
     /** 0 = active; otherwise a unique value (epoch millis, or a sequence for imported rows). */
     @ColumnInfo(name = "archived_at") val archivedAt: Long = 0,
+    /**
+     * Set on a subcategory (one level only). Subcategories have no allocation
+     * rule of their own: their spending counts toward the parent's budget.
+     */
+    @ColumnInfo(name = "parent_id") val parentId: Long? = null,
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
 }
@@ -88,6 +102,12 @@ data class TxnEntity(
     val seq: Long = 0,
     /** The account the money came into or went out of; amounts are in its currency. */
     @ColumnInfo(name = "account_id") val accountId: Long,
+    /** Free text, searchable. */
+    val note: String = "",
+    /** File name of the photo in app-private storage ("" = none). Never in JSON backups. */
+    @ColumnInfo(name = "photo_path") val photoPath: String = "",
+    /** Place name, typed or looked up once (no coordinates are kept). */
+    val place: String = "",
 )
 
 /** Optional group of accounts on the Budget screen ("Everyday", "Savings"). */
@@ -175,6 +195,156 @@ data class FxRateEntity(
     /** Epoch millis when it was fetched or entered. */
     @ColumnInfo(name = "fetched_at") val fetchedAt: Long,
     @ColumnInfo(name = "is_manual") val isManual: Boolean = false,
+)
+
+/** A free label (#trip). Names are unique, ignoring case (checked when saving). */
+@Entity(tableName = "tag", indices = [Index(value = ["name"], unique = true)])
+data class TagEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+)
+
+/** Tags of an entry. */
+@Entity(
+    tableName = "txn_tag",
+    primaryKeys = ["txn_id", "tag_id"],
+    foreignKeys = [
+        ForeignKey(entity = TxnEntity::class, parentColumns = ["id"], childColumns = ["txn_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tag_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tag_id")]
+)
+data class TxnTagEntity(
+    @ColumnInfo(name = "txn_id") val txnId: Long,
+    @ColumnInfo(name = "tag_id") val tagId: Long,
+)
+
+/**
+ * A repeating income or expense. Occurrences are generated up to today, each
+ * at most once (see [RecurringOccurrenceEntity]). Editing a rule changes only
+ * occurrences after [generatedUntil].
+ */
+@Entity(
+    tableName = "recurring_rule",
+    foreignKeys = [
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("account_id"), Index("category_id")]
+)
+data class RecurringRuleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** [app.flowi.domain.model.TxnType] key. */
+    val type: String,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    @ColumnInfo(name = "account_id") val accountId: Long,
+    /** Expenses only. */
+    @ColumnInfo(name = "category_id") val categoryId: Long? = null,
+    /** Incomes only. */
+    val source: String = "",
+    val description: String = "",
+    val note: String = "",
+    /** daily | weekly | monthly | yearly */
+    val frequency: String,
+    /** Every N units (1 = every day/week/month/year). */
+    val interval: Int = 1,
+    /** Weekly rules: ISO day of week 1 (Monday) … 7. */
+    val weekday: Int = 0,
+    /** Monthly rules: day of month 1…31, clamped to the month's last day. */
+    @ColumnInfo(name = "month_day") val monthDay: Int = 0,
+    /** ISO yyyy-MM-dd: the first possible occurrence. */
+    @ColumnInfo(name = "start_date") val startDate: String,
+    /** ISO yyyy-MM-dd or null: no occurrence after it. */
+    @ColumnInfo(name = "end_date") val endDate: String? = null,
+    /** At most this many occurrences, or null. */
+    @ColumnInfo(name = "max_count") val maxCount: Int? = null,
+    /** auto (added at once) | ask (waits in the inbox on Home). */
+    val mode: String = "auto",
+    /** Every occurrence up to this date (ISO) was handled; null = none yet. */
+    @ColumnInfo(name = "generated_until") val generatedUntil: String? = null,
+    val paused: Boolean = false,
+    @ColumnInfo(name = "created_at") val createdAt: Long = 0,
+)
+
+/** Tags put on the entries of a rule. */
+@Entity(
+    tableName = "rule_tag",
+    primaryKeys = ["rule_id", "tag_id"],
+    foreignKeys = [
+        ForeignKey(entity = RecurringRuleEntity::class, parentColumns = ["id"], childColumns = ["rule_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tag_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tag_id")]
+)
+data class RuleTagEntity(
+    @ColumnInfo(name = "rule_id") val ruleId: Long,
+    @ColumnInfo(name = "tag_id") val tagId: Long,
+)
+
+/**
+ * One date of a rule, handled once: the unique (rule_id, occurrence_date)
+ * makes catching up after missed days idempotent.
+ */
+@Entity(
+    tableName = "recurring_occurrence",
+    foreignKeys = [
+        ForeignKey(entity = RecurringRuleEntity::class, parentColumns = ["id"], childColumns = ["rule_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = TxnEntity::class, parentColumns = ["id"], childColumns = ["txn_id"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index(value = ["rule_id", "occurrence_date"], unique = true), Index("txn_id"), Index("status")]
+)
+data class RecurringOccurrenceEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "rule_id") val ruleId: Long,
+    @ColumnInfo(name = "occurrence_date") val occurrenceDate: String,
+    /** added | pending | skipped */
+    val status: String,
+    /** The entry it created (null while pending, when skipped, or after the entry was deleted). */
+    @ColumnInfo(name = "txn_id") val txnId: Long? = null,
+    @ColumnInfo(name = "created_at") val createdAt: Long = 0,
+)
+
+/** A one-tap entry on Home ("Coffee 3.50 · Food · Card"). Empty amount: the tap opens a prefilled dialog. */
+@Entity(
+    tableName = "quick_template",
+    foreignKeys = [
+        ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.SET_NULL),
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.SET_NULL),
+    ],
+    indices = [Index("category_id"), Index("account_id")]
+)
+data class QuickTemplateEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val type: String = "EXPENSE",
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long? = null,
+    @ColumnInfo(name = "category_id") val categoryId: Long? = null,
+    @ColumnInfo(name = "account_id") val accountId: Long? = null,
+    val source: String = "",
+    val description: String = "",
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+)
+
+@Entity(
+    tableName = "template_tag",
+    primaryKeys = ["template_id", "tag_id"],
+    foreignKeys = [
+        ForeignKey(entity = QuickTemplateEntity::class, parentColumns = ["id"], childColumns = ["template_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = TagEntity::class, parentColumns = ["id"], childColumns = ["tag_id"], onDelete = ForeignKey.CASCADE),
+    ],
+    indices = [Index("tag_id")]
+)
+data class TemplateTagEntity(
+    @ColumnInfo(name = "template_id") val templateId: Long,
+    @ColumnInfo(name = "tag_id") val tagId: Long,
+)
+
+/** A named History filter; [spec] is JSON (see app.flowi.domain.search.TxnFilter). */
+@Entity(tableName = "saved_filter")
+data class SavedFilterEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val spec: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
 )
 
 /** Simple key/value settings (language, theme, currency, reset day, AI, flags). */

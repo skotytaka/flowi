@@ -295,3 +295,196 @@ interface FxRateDao {
     @Query("SELECT MIN(rate_date) FROM fx_rate WHERE is_manual = 0 AND base = :base")
     suspend fun oldestFetched(base: String): String?
 }
+
+@Dao
+interface TagDao {
+    @Query("SELECT * FROM tag ORDER BY name COLLATE NOCASE, id")
+    fun observeAll(): Flow<List<TagEntity>>
+
+    @Query("SELECT * FROM tag ORDER BY name COLLATE NOCASE, id")
+    suspend fun all(): List<TagEntity>
+
+    @Query("SELECT * FROM tag WHERE id = :id")
+    suspend fun byId(id: Long): TagEntity?
+
+    @Query("SELECT * FROM tag WHERE name = :name COLLATE NOCASE LIMIT 1")
+    suspend fun byName(name: String): TagEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(tag: TagEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(tags: List<TagEntity>)
+
+    @Update
+    suspend fun update(tag: TagEntity)
+
+    @Query("DELETE FROM tag WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM tag")
+    suspend fun deleteAll()
+
+    @Query("SELECT * FROM txn_tag")
+    fun observeTxnTags(): Flow<List<TxnTagEntity>>
+
+    @Query("SELECT * FROM txn_tag")
+    suspend fun txnTags(): List<TxnTagEntity>
+
+    @Query("SELECT tag_id FROM txn_tag WHERE txn_id = :txnId")
+    suspend fun tagsOf(txnId: Long): List<Long>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTxnTags(rows: List<TxnTagEntity>)
+
+    @Query("DELETE FROM txn_tag WHERE txn_id = :txnId")
+    suspend fun clearTxnTags(txnId: Long)
+
+    @Query("SELECT * FROM txn_tag WHERE tag_id = :tagId")
+    suspend fun txnTagsOf(tagId: Long): List<TxnTagEntity>
+
+    @Query("SELECT * FROM rule_tag")
+    suspend fun ruleTags(): List<RuleTagEntity>
+
+    @Query("SELECT * FROM rule_tag WHERE tag_id = :tagId")
+    suspend fun ruleTagsOf(tagId: Long): List<RuleTagEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertRuleTags(rows: List<RuleTagEntity>)
+
+    @Query("DELETE FROM rule_tag WHERE rule_id = :ruleId")
+    suspend fun clearRuleTags(ruleId: Long)
+
+    @Query("SELECT * FROM template_tag")
+    suspend fun templateTags(): List<TemplateTagEntity>
+
+    @Query("SELECT * FROM template_tag WHERE tag_id = :tagId")
+    suspend fun templateTagsOf(tagId: Long): List<TemplateTagEntity>
+
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertTemplateTags(rows: List<TemplateTagEntity>)
+
+    @Query("DELETE FROM template_tag WHERE template_id = :templateId")
+    suspend fun clearTemplateTags(templateId: Long)
+}
+
+@Dao
+interface RecurringDao {
+    @Query("SELECT * FROM recurring_rule ORDER BY id")
+    fun observeRules(): Flow<List<RecurringRuleEntity>>
+
+    @Query("SELECT * FROM recurring_rule ORDER BY id")
+    suspend fun rules(): List<RecurringRuleEntity>
+
+    @Query("SELECT * FROM recurring_rule WHERE id = :id")
+    suspend fun rule(id: Long): RecurringRuleEntity?
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRule(rule: RecurringRuleEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRules(rules: List<RecurringRuleEntity>)
+
+    @Update
+    suspend fun updateRule(rule: RecurringRuleEntity)
+
+    @Query("DELETE FROM recurring_rule WHERE id = :id")
+    suspend fun deleteRule(id: Long)
+
+    @Query("DELETE FROM recurring_rule")
+    suspend fun deleteAllRules()
+
+    @Query("SELECT * FROM recurring_occurrence ORDER BY occurrence_date, id")
+    fun observeOccurrences(): Flow<List<RecurringOccurrenceEntity>>
+
+    @Query("SELECT * FROM recurring_occurrence ORDER BY occurrence_date, id")
+    suspend fun occurrences(): List<RecurringOccurrenceEntity>
+
+    @Query("SELECT * FROM recurring_occurrence WHERE id = :id")
+    suspend fun occurrence(id: Long): RecurringOccurrenceEntity?
+
+    @Query("SELECT COUNT(*) FROM recurring_occurrence WHERE rule_id = :ruleId")
+    suspend fun occurrenceCount(ruleId: Long): Int
+
+    /** Ignored when the date was already handled: that is what makes catch-up idempotent. */
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insertOccurrence(o: RecurringOccurrenceEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertOccurrences(o: List<RecurringOccurrenceEntity>)
+
+    @Update
+    suspend fun updateOccurrence(o: RecurringOccurrenceEntity)
+
+    @Query("SELECT COUNT(*) FROM recurring_occurrence WHERE status = 'pending'")
+    fun observePendingCount(): Flow<Int>
+
+    @Query("SELECT COUNT(*) FROM recurring_rule WHERE account_id = :accountId")
+    suspend fun rulesOnAccount(accountId: Long): Int
+
+    @Query("SELECT COUNT(*) FROM recurring_rule WHERE category_id = :categoryId")
+    suspend fun rulesInCategory(categoryId: Long): Int
+}
+
+@Dao
+interface TemplateDao {
+    @Query("SELECT * FROM quick_template ORDER BY sort_order, id")
+    fun observeAll(): Flow<List<QuickTemplateEntity>>
+
+    @Query("SELECT * FROM quick_template ORDER BY sort_order, id")
+    suspend fun all(): List<QuickTemplateEntity>
+
+    @Query("SELECT * FROM quick_template WHERE id = :id")
+    suspend fun byId(id: Long): QuickTemplateEntity?
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM quick_template")
+    suspend fun maxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(t: QuickTemplateEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(t: List<QuickTemplateEntity>)
+
+    @Update
+    suspend fun update(t: QuickTemplateEntity)
+
+    @Update
+    suspend fun updateAll(t: List<QuickTemplateEntity>)
+
+    @Query("DELETE FROM quick_template WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM quick_template")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface SavedFilterDao {
+    @Query("SELECT * FROM saved_filter ORDER BY sort_order, id")
+    fun observeAll(): Flow<List<SavedFilterEntity>>
+
+    @Query("SELECT * FROM saved_filter ORDER BY sort_order, id")
+    suspend fun all(): List<SavedFilterEntity>
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM saved_filter")
+    suspend fun maxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(f: SavedFilterEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(f: List<SavedFilterEntity>)
+
+    @Update
+    suspend fun update(f: SavedFilterEntity)
+
+    @Update
+    suspend fun updateAll(f: List<SavedFilterEntity>)
+
+    @Query("DELETE FROM saved_filter WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM saved_filter")
+    suspend fun deleteAll()
+}
