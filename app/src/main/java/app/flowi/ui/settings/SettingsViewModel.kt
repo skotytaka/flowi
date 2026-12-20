@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowi.AppContainer
+import app.flowi.data.crypto.BackupDecryptionException
+import app.flowi.data.repository.PasswordRequiredException
 import app.flowi.data.legacy.MigrationReport
 import app.flowi.domain.model.AppSettings
 import kotlinx.coroutines.Dispatchers
@@ -48,23 +50,35 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setApiKey(key: String) { keyEdits.tryEmit(key) }
 
-    /** Writes a backup to [uri]. */
-    suspend fun export(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+    /** Writes a backup to [uri]; encrypted when [password] is not empty. */
+    suspend fun export(uri: Uri, password: String): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val json = c.backup.exportJson()
-            c.appContext.contentResolver.openOutputStream(uri)?.use { it.write(json.toByteArray(Charsets.UTF_8)) }
-                ?: error("no stream")
+            val bytes = c.backup.exportFile(password.toCharArray())
+            c.appContext.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
         }.onFailure { Log.e("Flowi", "Export failed", it) }.isSuccess
     }
 
-    /** Reads and checks a backup file; null if it cannot be imported. Nothing is written. */
-    suspend fun readForImport(uri: Uri): String? = withContext(Dispatchers.IO) {
+    suspend fun readFile(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
         runCatching {
-            val text = c.appContext.contentResolver.openInputStream(uri)
-                ?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: error("no stream")
+            c.appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("no stream")
+        }.onFailure { Log.e("Flowi", "Reading the file failed", it) }.getOrNull()
+    }
+
+    /** Decrypts (if needed) and checks a backup file. Nothing is written. */
+    suspend fun checkImport(bytes: ByteArray, password: String?): ImportCheck = withContext(Dispatchers.Default) {
+        try {
+            val text = c.backup.decodeFile(bytes, password?.toCharArray())
             c.backup.check(text)
-            text
-        }.onFailure { Log.e("Flowi", "Import check failed", it) }.getOrNull()
+            ImportCheck.Ok(text)
+        } catch (_: PasswordRequiredException) {
+            ImportCheck.NeedsPassword
+        } catch (e: BackupDecryptionException) {
+            Log.w("Flowi", "Backup could not be decrypted", e)
+            ImportCheck.WrongPassword
+        } catch (e: Exception) {
+            Log.e("Flowi", "Import check failed", e)
+            ImportCheck.Unreadable
+        }
     }
 
     /** Replaces all data with the file; null (and nothing changed) on failure. */
@@ -74,4 +88,11 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun deleteEverything() = viewModelScope.launch { c.budget.deleteEverything() }
+}
+
+sealed interface ImportCheck {
+    data class Ok(val json: String) : ImportCheck
+    data object NeedsPassword : ImportCheck
+    data object WrongPassword : ImportCheck
+    data object Unreadable : ImportCheck
 }

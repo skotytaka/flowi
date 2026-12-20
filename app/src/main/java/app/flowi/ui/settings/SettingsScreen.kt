@@ -32,7 +32,9 @@ import app.flowi.domain.budget.todayIso
 import app.flowi.ui.components.AccordionSection
 import app.flowi.ui.components.SquareOptionRow
 import app.flowi.ui.components.SquareSegmented
+import app.flowi.ui.dialogs.BackupPasswordDialog
 import app.flowi.ui.dialogs.ConfirmDialog
+import app.flowi.ui.dialogs.ExportBackupDialog
 import app.flowi.ui.dialogs.MigrationReportDialog
 import app.flowi.ui.strings.kCurrencies
 import app.flowi.ui.strings.kLanguageNames
@@ -185,23 +187,48 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }  // msg key to isError
             var pendingImport by remember { mutableStateOf<String?>(null) }
             var importReport  by remember { mutableStateOf<MigrationReport?>(null) }
+            var showExport    by remember { mutableStateOf(false) }
+            var exportPassword by remember { mutableStateOf("") }
+            // An encrypted file waiting for its password, and the last error
+            var lockedFile    by remember { mutableStateOf<ByteArray?>(null) }
+            var passwordError by remember { mutableStateOf<String?>(null) }
             val scope = rememberCoroutineScope()
 
-            val exportLauncher = rememberLauncherForActivityResult(
+            fun afterExport(ok: Boolean) {
+                exportPassword = ""
+                status = (if (ok) "export_done" else "import_error") to !ok
+            }
+            // .json (plain) and .flowi (encrypted) need their own MIME types
+            val exportPlain = rememberLauncherForActivityResult(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
-                if (uri != null) scope.launch {
-                    val ok = vm.export(uri)
-                    status = (if (ok) "export_done" else "import_error") to !ok
+                if (uri != null) scope.launch { afterExport(vm.export(uri, "")) }
+            }
+            val exportEncrypted = rememberLauncherForActivityResult(
+                ActivityResultContracts.CreateDocument("application/octet-stream")
+            ) { uri ->
+                // The password is kept only in memory: if the screen was recreated
+                // meanwhile it is gone, and nothing unencrypted is written.
+                if (uri != null && exportPassword.isNotEmpty()) scope.launch { afterExport(vm.export(uri, exportPassword)) }
+                else if (uri != null) afterExport(false)
+                else exportPassword = ""
+            }
+
+            fun handle(check: ImportCheck, bytes: ByteArray) {
+                when (check) {
+                    is ImportCheck.Ok -> { lockedFile = null; passwordError = null; pendingImport = check.json }
+                    ImportCheck.NeedsPassword -> { lockedFile = bytes; passwordError = null }
+                    ImportCheck.WrongPassword -> { lockedFile = bytes; passwordError = t(tr, "wrong_password") }
+                    ImportCheck.Unreadable -> { lockedFile = null; status = "import_error" to true }
                 }
             }
             val importLauncher = rememberLauncherForActivityResult(
                 ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) scope.launch {
-                    val text = vm.readForImport(uri)     // validate before asking
-                    if (text == null) status = "import_error" to true
-                    else pendingImport = text            // ask before replacing everything
+                    val bytes = vm.readFile(uri)
+                    if (bytes == null) status = "import_error" to true
+                    else handle(vm.checkImport(bytes, null), bytes)   // validate before asking
                 }
             }
 
@@ -220,7 +247,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick   = { exportLauncher.launch("flowi_backup_${todayIso()}.json") },
+                        onClick   = { status = null; showExport = true },
                         modifier  = Modifier.weight(1f).height(44.dp),
                         colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
                         shape     = RoundedCornerShape(12.dp),
@@ -241,6 +268,20 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                         fontSize = 12.sp,
                         color    = if (isErr) kBad else kGood
                     )
+                }
+            }
+
+            if (showExport) {
+                ExportBackupDialog(tr, th, onDismiss = { showExport = false }) { password ->
+                    showExport = false
+                    val name = "flowi_backup_${todayIso()}"
+                    if (password.isEmpty()) exportPlain.launch("$name.json")
+                    else { exportPassword = password; exportEncrypted.launch("$name.flowi") }
+                }
+            }
+            lockedFile?.let { bytes ->
+                BackupPasswordDialog(passwordError, tr, th, onDismiss = { lockedFile = null; passwordError = null }) { pw ->
+                    scope.launch { handle(vm.checkImport(bytes, pw), bytes) }
                 }
             }
 

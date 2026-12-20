@@ -4,6 +4,7 @@ import android.content.SharedPreferences
 import androidx.room.withTransaction
 import app.flowi.data.backup.BackupFormat
 import app.flowi.data.backup.DataSnapshot
+import app.flowi.data.crypto.BackupCrypto
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.db.SettingEntity
 import app.flowi.data.db.SettingKeys
@@ -13,6 +14,9 @@ import app.flowi.data.legacy.StoragePlanner
 import app.flowi.domain.model.TxnType
 import org.json.JSONObject
 import java.time.Clock
+
+/** The file is password protected and no password was given. */
+class PasswordRequiredException : Exception("password required")
 
 /** The database content did not match what was written. Nothing was committed. */
 class VerificationException(message: String) : IllegalStateException(message)
@@ -41,6 +45,27 @@ class BackupRepository(
 
     /** New-format backup (version 2), without secrets. */
     suspend fun exportJson(): String = BackupFormat.write(snapshot(), appVersion, clock.instant())
+
+    /**
+     * The backup file's bytes: encrypted (.flowi) when [password] is not
+     * empty, plain JSON (.json) otherwise.
+     */
+    suspend fun exportFile(password: CharArray?, iterations: Int = BackupCrypto.DEFAULT_ITERATIONS): ByteArray {
+        val json = exportJson().toByteArray(Charsets.UTF_8)
+        return if (password == null || password.isEmpty()) json else BackupCrypto.encrypt(json, password, iterations)
+    }
+
+    /**
+     * The JSON inside a backup file. Throws [PasswordRequiredException] for an
+     * encrypted file without [password], and
+     * [app.flowi.data.crypto.BackupDecryptionException] for a wrong password or
+     * a damaged file.
+     */
+    fun decodeFile(bytes: ByteArray, password: CharArray?): String {
+        if (!BackupCrypto.isEncrypted(bytes)) return String(bytes, Charsets.UTF_8)
+        if (password == null || password.isEmpty()) throw PasswordRequiredException()
+        return String(BackupCrypto.decrypt(bytes, password), Charsets.UTF_8)
+    }
 
     // ── Import ──
 
