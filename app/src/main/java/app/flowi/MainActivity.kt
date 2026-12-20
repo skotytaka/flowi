@@ -16,7 +16,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.compose.material3.IconButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import app.flowi.ui.lock.BiometricAvailability
+import app.flowi.ui.lock.FingerprintIcon
+import app.flowi.ui.lock.biometricAvailability
+import app.flowi.ui.lock.isBiometricCancel
+import app.flowi.ui.lock.showBiometricPrompt
+import kotlinx.coroutines.flow.first
 import app.flowi.ui.lock.ForgotPinDialog
 import app.flowi.ui.theme.AppThemeData
 import kotlinx.coroutines.Dispatchers
@@ -56,10 +67,38 @@ class MainActivity : FragmentActivity() {
             var resetting by remember { mutableStateOf(false) }
             var resetError by remember { mutableStateOf<String?>(null) }
 
-            /** Lock screen, with "Forgot PIN?" leading to a full reset. */
+            /** Lock screen, with fingerprint/face and "Forgot PIN?" leading to a full reset. */
             @Composable
             fun Locked(theme: String, th: AppThemeData, tr: Map<String, String>) {
-                LockScreen(lock, theme, th, tr, onForgot = { resetError = null; forgot = true })
+                val cfg by lock.config.collectAsStateWithLifecycle()
+                var bioError by remember { mutableStateOf<String?>(null) }
+                val bioReady = cfg.biometricEnabled &&
+                    remember(cfg) { biometricAvailability(this) == BiometricAvailability.AVAILABLE }
+                fun startBiometric() {
+                    val cipher = lock.biometricCipher() ?: return     // invalidated: the notice explains
+                    showBiometricPrompt(this, lock, cipher, t(tr, "bio_prompt_title"), t(tr, "bio_use_pin"),
+                        onSuccess = { lock.unlockWithBiometric(it) },
+                        onError = { code, msg -> if (!isBiometricCancel(code)) bioError = msg })
+                }
+                // ask for the fingerprint once when the lock screen appears
+                LaunchedEffect(bioReady) {
+                    if (!bioReady) return@LaunchedEffect
+                    lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.RESUMED) }
+                    if (!forgot) startBiometric()
+                }
+                LockScreen(
+                    lock, theme, th, tr,
+                    onForgot = { resetError = null; forgot = true },
+                    notice = if (cfg.biometricInvalidated) t(tr, "bio_changed") else bioError,
+                    biometricButton = if (bioReady) {
+                        {
+                            IconButton(onClick = { bioError = null; startBiometric() },
+                                       modifier = Modifier.semantics { contentDescription = t(tr, "bio_button") }) {
+                                FingerprintIcon(th.accent)
+                            }
+                        }
+                    } else null,
+                )
                 if (forgot) ForgotPinDialog(th, tr, resetting, resetError, onDismiss = { forgot = false }) {
                     resetting = true
                     lifecycleScope.launch {

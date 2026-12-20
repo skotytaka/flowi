@@ -29,6 +29,16 @@ import app.flowi.ui.lock.PinCheckDialog
 import app.flowi.ui.lock.PinSetupDialog
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
+import app.flowi.ui.theme.kWarn
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import app.flowi.ui.lock.BiometricAvailability
+import app.flowi.ui.lock.biometricAvailability
+import app.flowi.ui.lock.findFragmentActivity
+import app.flowi.ui.lock.isBiometricCancel
+import app.flowi.ui.lock.showBiometricPrompt
 
 /** A label (with an optional note under it) and a switch. */
 @Composable
@@ -78,6 +88,11 @@ fun SecuritySection(th: AppThemeData, tr: Map<String, String>) {
             TextButton(onClick = { info = null; flow = PinFlow.CHANGE_CHECK }) {
                 Text(t(tr, "change_pin"), color = th.accent, fontWeight = FontWeight.SemiBold)
             }
+            BiometricRow(cfg.biometricEnabled, th, tr) { info = it }
+            if (cfg.biometricInvalidated) {
+                Text(t(tr, "bio_changed"), fontSize = 12.sp, color = kWarn, lineHeight = 16.sp)
+                TextButton(onClick = { lock.dismissBiometricNotice() }) { Text(t(tr, "ok"), color = th.accent) }
+            }
             Text(t(tr, "lock_after"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
             Spacer(Modifier.height(4.dp))
             SquareSegmented(
@@ -107,5 +122,31 @@ fun SecuritySection(th: AppThemeData, tr: Map<String, String>) {
             onOk = { flow = PinFlow.CHANGE_NEW }
         )
         PinFlow.NONE -> Unit
+    }
+}
+
+/** Fingerprint/face toggle, offered only when the phone has a strong sensor with something enrolled. */
+@Composable
+private fun BiometricRow(enabled: Boolean, th: AppThemeData, tr: Map<String, String>, onInfo: (String) -> Unit) {
+    val lock = LocalLockManager.current ?: return
+    val context = LocalContext.current
+    // checked again whenever the user comes back, e.g. after adding a fingerprint
+    var resumes by remember { mutableIntStateOf(0) }
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { resumes++ }
+    val availability = remember(resumes) { biometricAvailability(context) }
+    val note = when (availability) {
+        BiometricAvailability.AVAILABLE -> null
+        BiometricAvailability.NONE_ENROLLED -> t(tr, "bio_none_enrolled")
+        BiometricAvailability.UNAVAILABLE -> t(tr, "bio_unavailable")
+    }
+    SwitchRow(t(tr, "bio_unlock"), note, enabled && availability == BiometricAvailability.AVAILABLE, th,
+              enabled = availability == BiometricAvailability.AVAILABLE || enabled) { on ->
+        if (!on) { lock.disableBiometric(); return@SwitchRow }
+        val activity = context.findFragmentActivity() ?: return@SwitchRow
+        val cipher = lock.newBiometricCipher() ?: run { onInfo(t(tr, "bio_unavailable")); return@SwitchRow }
+        // turning it on is confirmed with the sensor once
+        showBiometricPrompt(activity, lock, cipher, t(tr, "bio_prompt_setup"), t(tr, "cancel"),
+            onSuccess = { if (lock.enableBiometric(it)) onInfo(t(tr, "bio_turned_on")) else lock.disableBiometric() },
+            onError = { code, msg -> lock.disableBiometric(); if (!isBiometricCancel(code)) onInfo(msg) })
     }
 }

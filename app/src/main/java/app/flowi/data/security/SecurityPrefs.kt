@@ -34,9 +34,14 @@ data class SecurityConfig(
  */
 class SecurityPrefs(private val p: SharedPreferences) {
 
-    fun config() = SecurityConfig(
-        lockEnabled = p.getBoolean(LOCK_ENABLED, false) && pin() != null,
-        biometricEnabled = p.getBoolean(BIO_ENABLED, false),
+    fun config(): SecurityConfig {
+        val lock = p.getBoolean(LOCK_ENABLED, false) && pin() != null
+        return config(lock)
+    }
+
+    private fun config(lock: Boolean) = SecurityConfig(
+        lockEnabled = lock,
+        biometricEnabled = lock && p.getBoolean(BIO_ENABLED, false),
         grace = LockGrace.of(p.getString(GRACE, null)),
         hideInRecentsChoice = if (p.contains(HIDE_RECENTS)) p.getBoolean(HIDE_RECENTS, true) else null,
         biometricInvalidated = p.getBoolean(BIO_INVALIDATED, false),

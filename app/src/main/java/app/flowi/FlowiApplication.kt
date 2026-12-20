@@ -15,6 +15,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import app.flowi.data.crypto.KeystoreSecretCipher
 import app.flowi.data.crypto.SecretBox
 import app.flowi.data.db.FlowiDatabase
+import app.flowi.data.security.AndroidBiometricKey
 import app.flowi.data.security.AndroidDeviceClock
 import app.flowi.data.security.KeystorePinMac
 import app.flowi.data.security.LockManager
@@ -34,6 +35,7 @@ class FlowiApplication : Application() {
             prefs = SecurityPrefs(getSharedPreferences(SecurityPrefs.FILE, MODE_PRIVATE)),
             hasher = PinHasher(KeystorePinMac()),
             clock = AndroidDeviceClock(contentResolver),
+            biometricKey = AndroidBiometricKey(),
         )
     }
 

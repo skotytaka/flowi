@@ -8,6 +8,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.withContext
+import javax.crypto.Cipher
 
 /** Result of checking a PIN. */
 sealed interface PinResult {
@@ -50,6 +51,7 @@ class LockManager(
     private val prefs: SecurityPrefs,
     private val hasher: PinHasher,
     private val clock: DeviceClock,
+    private val biometricKey: BiometricKeyStore? = null,
     private val iterations: () -> Int = { PinHasher.calibrate() },
     private val hashDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : DefaultLifecycleObserver {
@@ -129,17 +131,71 @@ class LockManager(
         checkPin(current).also {
             if (it == PinResult.Ok) {
                 prefs.clearLock()
-                onLockCleared()
+                runCatching { biometricKey?.delete() }
                 refresh()
                 _locked.value = false
             }
         }
 
-    /** Hook for removing keys bound to the lock (fingerprint key). */
-    var onLockCleared: () -> Unit = {}
-
     /** Length of the stored PIN, so the lock screen can check it as soon as it is typed. */
     val pinLength: Int get() = prefs.pin()?.length ?: 0
+
+    // ── Fingerprint / face ──
+
+    /**
+     * The cipher for one fingerprint/face authentication, or null when the
+     * key was invalidated because the phone's biometrics changed. Then
+     * biometric unlock is turned off and [SecurityConfig.biometricInvalidated] set.
+     */
+    fun biometricCipher(): Cipher? {
+        val key = biometricKey ?: return null
+        return try {
+            key.cipher()
+        } catch (_: BiometricKeyInvalidException) {
+            runCatching { key.delete() }
+            prefs.setBiometric(enabled = false, invalidated = true)
+            refresh()
+            null
+        }
+    }
+
+    /** A new key for turning biometric unlock on; confirm with [enableBiometric]. */
+    fun newBiometricCipher(): Cipher? {
+        val key = biometricKey ?: return null
+        return runCatching { key.create(); key.cipher() }.getOrNull()
+    }
+
+    /** True if [cipher] was really unlocked by a strong biometric. */
+    private fun authenticated(cipher: Cipher): Boolean =
+        runCatching { cipher.doFinal(ByteArray(16)) }.isSuccess
+
+    /** After the prompt for turning it on succeeded. */
+    fun enableBiometric(cipher: Cipher): Boolean {
+        if (!_config.value.lockEnabled || !authenticated(cipher)) return false
+        prefs.setBiometric(enabled = true, invalidated = false)
+        refresh()
+        return true
+    }
+
+    fun disableBiometric() {
+        runCatching { biometricKey?.delete() }
+        prefs.setBiometric(enabled = false, invalidated = false)
+        refresh()
+    }
+
+    /** Lock screen: unlocks after a successful fingerprint/face prompt. */
+    fun unlockWithBiometric(cipher: Cipher): Boolean {
+        if (!_config.value.biometricEnabled || !authenticated(cipher)) return false
+        lockout.recordSuccess()
+        _locked.value = false
+        return true
+    }
+
+    /** The user has read that biometric unlock was turned off. */
+    fun dismissBiometricNotice() {
+        prefs.setBiometric(enabled = _config.value.biometricEnabled, invalidated = false)
+        refresh()
+    }
 
     // ── Other settings ──
 

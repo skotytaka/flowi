@@ -42,6 +42,7 @@ import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.flowiLogoRes
 import app.flowi.ui.theme.kBad
+import app.flowi.ui.theme.kWarn
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -89,6 +90,7 @@ fun LockScreen(
     th: AppThemeData,
     tr: Map<String, String>,
     onForgot: (() -> Unit)?,
+    notice: String? = null,
     biometricButton: (@Composable () -> Unit)? = null,
 ) {
     val activity = LocalContext.current as? Activity
@@ -129,6 +131,10 @@ fun LockScreen(
         )
         Text(t(tr, "pin_enter"), color = th.fg, fontSize = 18.sp, fontWeight = FontWeight.SemiBold,
              textAlign = TextAlign.Center)
+        notice?.let {
+            Text(it, color = kWarn, fontSize = 13.sp, lineHeight = 18.sp, textAlign = TextAlign.Center,
+                 modifier = Modifier.fillMaxWidth())
+        }
         PinDots(length, entered.length, th)
         Text(
             when {
