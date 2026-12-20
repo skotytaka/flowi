@@ -1,6 +1,9 @@
 package app.flowi.data
 
+import android.content.Context
 import androidx.room.testing.MigrationTestHelper
+import androidx.sqlite.driver.AndroidSQLiteDriver
+import androidx.test.core.app.ApplicationProvider
 import androidx.test.platform.app.InstrumentationRegistry
 import app.flowi.data.db.FlowiDatabase
 import org.junit.Assert.assertTrue
@@ -17,17 +20,21 @@ import org.robolectric.RobolectricTestRunner
 @RunWith(RobolectricTestRunner::class)
 class SchemaTest {
 
+    // The file + driver constructor is used because the name-based one fails on
+    // Windows hosts (it compares the database name with a path split on '/').
     @get:Rule
     val helper = MigrationTestHelper(
-        InstrumentationRegistry.getInstrumentation(),
-        FlowiDatabase::class.java
+        instrumentation = InstrumentationRegistry.getInstrumentation(),
+        file = ApplicationProvider.getApplicationContext<Context>().cacheDir.resolve("schema-test.db"),
+        driver = AndroidSQLiteDriver(),
+        databaseClass = FlowiDatabase::class
     )
 
     @Test fun `schema v1 is exported and creates the expected tables`() {
-        helper.createDatabase("schema-test", 1).use { db ->
+        helper.createDatabase(1).use { db ->
             val tables = mutableListOf<String>()
-            db.query("SELECT name FROM sqlite_master WHERE type = 'table'").use { c ->
-                while (c.moveToNext()) tables += c.getString(0)
+            db.prepare("SELECT name FROM sqlite_master WHERE type = 'table'").use { stmt ->
+                while (stmt.step()) tables += stmt.getText(0)
             }
             assertTrue(tables.containsAll(listOf("category", "txn", "setting")))
         }

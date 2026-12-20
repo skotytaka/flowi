@@ -43,9 +43,11 @@ android {
         unitTests.isIncludeAndroidResources = true
     }
     sourceSets {
-        // Exported Room schemas double as fixtures for migration tests
+        // Exported Room schemas double as fixtures for migration tests.
+        // Local (Robolectric) tests only see the debug variant's assets, not those of the
+        // "test" source set. Release builds do not contain the schemas.
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
-        getByName("test").assets.directories.add("$projectDir/schemas")
+        getByName("debug").assets.directories.add("$projectDir/schemas")
     }
 }
 
