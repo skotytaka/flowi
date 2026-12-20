@@ -2,6 +2,7 @@ package app.flowi.ui
 
 import android.content.Context
 import android.util.Log
+import app.flowi.data.fx.RatesWorker
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowi.AppContainer
@@ -64,6 +65,8 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             runCatching {
                 AutoBackupWorker.sync(c.appContext, AutoBackupFrequency.of(c.settings.get(SettingKeys.AUTO_BACKUP_FREQUENCY)))
             }.onFailure { Log.e("Flowi", "Could not schedule automatic backup", it) }
+            runCatching { RatesWorker.schedule(c.appContext) }
+                .onFailure { Log.e("Flowi", "Could not schedule exchange-rate updates", it) }
             _boot.value = Boot.Ready
         }
     }

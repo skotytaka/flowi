@@ -212,6 +212,8 @@ object SettingKeys {
     const val LAST_ACCOUNT = "last_account"
     /** Epoch millis of the last successful exchange-rate download. */
     const val RATES_UPDATED = "rates_updated"
+    /** JSON {base: {from, to, quotes}}: which daily rates were already downloaded. */
+    const val RATES_HISTORY = "rates_history"
 
     /** "1" while every amount is shown as •••• (device setting; widgets read it too). */
     const val HIDE_AMOUNTS = "hide_amounts"

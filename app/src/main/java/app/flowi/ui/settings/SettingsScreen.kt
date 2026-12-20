@@ -36,6 +36,10 @@ import app.flowi.ui.dialogs.ConfirmDialog
 import app.flowi.ui.dialogs.ExportBackupDialog
 import app.flowi.ui.dialogs.MigrationReportDialog
 import app.flowi.domain.currency.Currencies
+import app.flowi.flowiViewModelFactory
+import app.flowi.ui.rates.RatesSection
+import app.flowi.ui.rates.RatesViewModel
+import androidx.lifecycle.viewmodel.compose.viewModel
 import app.flowi.ui.strings.kLanguageNames
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
@@ -60,6 +64,7 @@ import java.util.Locale
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, String>) {
     val st     by vm.settings.collectAsState()
+    val ratesVm: RatesViewModel = viewModel(factory = flowiViewModelFactory { RatesViewModel(it) })
     val apiKey by vm.apiKey.collectAsState()
     // What is being typed; the saved (encrypted) key is shown until then
     var keyField by remember { mutableStateOf<String?>(null) }
@@ -132,12 +137,14 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
 
         item(key = "currency") {
             AccordionSection(
-                title    = t(tr, "currency"),
+                title    = t(tr, "main_currency"),
                 subtitle = "${st.currency} (${Currencies.symbol(st.currency)}) · ${Currencies.displayName(st.currency, st.language)}",
                 expanded = currExpanded,
                 th       = th,
                 onToggle = { currExpanded = !currExpanded }
             ) {
+                Text(t(tr, "main_currency_hint"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.5f),
+                     modifier = Modifier.padding(bottom = 4.dp))
                 Currencies.all.forEach { cur ->
                     SquareOptionRow(
                         label = "${cur.code}  ${cur.symbol}  ${Currencies.displayName(cur.code, st.language)}",
@@ -146,6 +153,8 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                 }
             }
         }
+
+        item(key = "rates") { RatesSection(ratesVm, th, tr) }
 
         item(key = "resetDay") {
             AccordionSection(
