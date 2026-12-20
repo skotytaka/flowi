@@ -16,6 +16,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
@@ -46,6 +47,15 @@ import app.flowi.data.repository.AccountInput
 import app.flowi.data.repository.SaveAccountResult
 import app.flowi.domain.currency.Currencies
 import app.flowi.domain.model.Account
+import app.flowi.domain.model.AccountGroup
+import app.flowi.domain.currency.AccountTotals
+import app.flowi.domain.currency.MoneyConverter
+import app.flowi.domain.currency.MoneyTotal
+import app.flowi.ui.rates.formatRateDate
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.semantics.stateDescription
 import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.Money
 import app.flowi.ui.budget.BudgetViewModel
@@ -96,18 +106,21 @@ private fun AccountIconContent(icon: String, color: Color, size: Int) {
 @Composable
 fun Money.inCurrency(code: String): String = shown(Currencies.symbol(code))
 
-/** The accounts card on the Budget screen. */
+/** The accounts card on the Budget screen: ungrouped accounts, then each group with its subtotal. */
 @Composable
 fun AccountsBlock(
     data: BudgetData,
-    mainCurrency: String,
+    converter: MoneyConverter,
     th: AppThemeData,
     tr: Map<String, String>,
+    language: String,
     onAdd: () -> Unit,
     onManage: () -> Unit,
     onConvert: () -> Unit,
+    onToggleGroup: (AccountGroup) -> Unit,
     onEdit: (Account) -> Unit,
 ) {
+    val mainCurrency = converter.main
     Card(
         shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = th.cardBg),
@@ -120,8 +133,57 @@ fun AccountsBlock(
                 SmallIconButton(Icons.Default.Edit, t(tr, "manage_accounts"), th.fg.copy(alpha = 0.6f), onClick = onManage)
                 SmallIconButton(Icons.Default.Add, t(tr, "add_account"), th.accent, onClick = onAdd)
             }
-            data.activeAccounts.forEach { a ->
+            val active = data.activeAccounts
+            val groupIds = data.groups.map { it.id }.toSet()
+            active.filter { it.groupId == null || it.groupId !in groupIds }.forEach { a ->
                 AccountRow(a, data.balance(a), mainCurrency, th, tr) { onEdit(a) }
+            }
+            data.groups.sortedWith(compareBy({ it.sortOrder }, { it.id })).forEach { g ->
+                val members = active.filter { it.groupId == g.id }
+                val sub = AccountTotals.total(data, members, converter)
+                GroupHeader(g, sub, mainCurrency, language, th, tr) { onToggleGroup(g) }
+                AnimatedVisibility(visible = !g.collapsed) {
+                    Column(Modifier.padding(start = 12.dp)) {
+                        members.forEach { a -> AccountRow(a, data.balance(a), mainCurrency, th, tr) { onEdit(a) } }
+                        if (members.isEmpty()) Text(t(tr, "group_empty"), color = th.fg.copy(alpha = 0.4f), fontSize = 12.sp, modifier = Modifier.padding(vertical = 4.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "≈ 1 234.56 €" (or the exact amount when nothing was converted). */
+@Composable
+fun MoneyTotal.text(mainCurrency: String): String =
+    (if (isApproximate) "≈ " else "") + amount.inCurrency(mainCurrency) + (if (isComplete) "" else " + ?")
+
+@Composable
+private fun GroupHeader(
+    group: AccountGroup,
+    subtotal: MoneyTotal,
+    mainCurrency: String,
+    language: String,
+    th: AppThemeData,
+    tr: Map<String, String>,
+    onToggle: () -> Unit,
+) {
+    val label = t(tr, if (group.collapsed) "expand_group" else "collapse_group") + ": " + group.name
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onToggle)
+            .semantics { stateDescription = t(tr, if (group.collapsed) "collapsed" else "expanded") }
+            .padding(vertical = 6.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        val rot by animateFloatAsState(if (group.collapsed) 0f else 180f, label = "groupArrow")
+        Icon(Icons.Default.KeyboardArrowDown, null, tint = th.fg.copy(alpha = 0.5f), modifier = Modifier.size(20.dp).rotate(rot))
+        Spacer(Modifier.width(4.dp))
+        Text(group.name, color = th.fg.copy(alpha = 0.8f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Column(horizontalAlignment = Alignment.End) {
+            Text(subtotal.text(mainCurrency), color = th.fg.copy(alpha = 0.8f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+            subtotal.oldestRateDate?.let {
+                Text(t(tr, "rate_date").replace("{date}", formatRateDate(it, language)), color = th.fg.copy(alpha = 0.4f), fontSize = 10.sp)
             }
         }
     }
@@ -405,7 +467,40 @@ fun AccountGroupPicker(data: BudgetData, groupId: Long?, th: AppThemeData, tr: M
     }
 }
 
-/** Reorder accounts and bring archived ones back. */
+/** Name of a new or renamed group. [onSave] reports whether the name was accepted. */
+@Composable
+fun GroupNameDialog(
+    initial: String?,
+    th: AppThemeData,
+    tr: Map<String, String>,
+    onDismiss: () -> Unit,
+    onSave: (String, (Boolean) -> Unit) -> Unit,
+) {
+    var name by remember { mutableStateOf(initial ?: "") }
+    var error by remember { mutableStateOf(false) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(t(tr, if (initial == null) "add_group" else "rename_group"), color = th.fg, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                OutlinedTextField(
+                    value = name, onValueChange = { name = it; error = false }, label = { Text(t(tr, "group_name")) },
+                    singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp), isError = error
+                )
+                if (error) Text(t(tr, "group_name_taken"), color = kBad, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name) { ok -> if (ok) onDismiss() else error = true } }) {
+                Text(t(tr, "ok"), color = th.accent, fontWeight = FontWeight.SemiBold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f)) } },
+        containerColor = th.cardBg, shape = RoundedCornerShape(24.dp)
+    )
+}
+
+/** Reorder accounts and groups, and bring archived accounts back. */
 @Composable
 fun ManageAccountsDialog(
     vm: BudgetViewModel,
@@ -418,6 +513,10 @@ fun ManageAccountsDialog(
     val data by vm.data.collectAsState()
     val active = data.activeAccounts
     val archived = data.accounts.filter { it.isArchived }
+    var groupEdit by remember { mutableStateOf<AccountGroup?>(null) }
+    var groupNew by remember { mutableStateOf(false) }
+    if (groupNew) GroupNameDialog(null, th, tr, onDismiss = { groupNew = false }) { name, done -> vm.addGroup(name) { done(it != null) } }
+    groupEdit?.let { g -> GroupNameDialog(g.name, th, tr, onDismiss = { groupEdit = null }) { name, done -> vm.renameGroup(g.id, name, done) } }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(tr, "manage_accounts"), color = th.fg, fontWeight = FontWeight.Bold) },
@@ -430,6 +529,24 @@ fun ManageAccountsDialog(
                         SmallIconButton(Icons.Default.KeyboardArrowDown, "${t(tr, "move_down")}: ${a.name}", th.fg, enabled = i < active.lastIndex) { vm.moveAccount(a.id, 1) }
                     }
                 }
+                Spacer(Modifier.height(8.dp))
+                Text(t(tr, "account_groups"), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)
+                Text(t(tr, "account_groups_hint"), color = th.fg.copy(alpha = 0.4f), fontSize = 11.sp)
+                val groups = data.groups.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+                groups.forEachIndexed { i, g ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            g.name, color = th.fg, fontSize = 14.sp,
+                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(8.dp))
+                                .clickable(role = Role.Button, onClickLabel = t(tr, "rename_group")) { groupEdit = g }
+                                .padding(vertical = 8.dp)
+                        )
+                        SmallIconButton(Icons.Default.KeyboardArrowUp, "${t(tr, "move_up")}: ${g.name}", th.fg, enabled = i > 0) { vm.moveGroup(g.id, -1) }
+                        SmallIconButton(Icons.Default.KeyboardArrowDown, "${t(tr, "move_down")}: ${g.name}", th.fg, enabled = i < groups.lastIndex) { vm.moveGroup(g.id, 1) }
+                        SmallIconButton(Icons.Default.Close, "${t(tr, "delete_group")}: ${g.name}", kBad) { vm.deleteGroup(g.id) }
+                    }
+                }
+                TextButton(onClick = { groupNew = true }) { Text(t(tr, "add_group"), color = th.accent, fontWeight = FontWeight.SemiBold) }
                 if (archived.isNotEmpty()) {
                     Spacer(Modifier.height(8.dp))
                     Text(t(tr, "archived_accounts"), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)

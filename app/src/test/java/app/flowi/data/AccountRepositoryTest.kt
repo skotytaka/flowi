@@ -168,4 +168,21 @@ class AccountRepositoryTest {
         assertEquals(0L, left.startingBalanceMinor)
         assertNull(db.settingDao().get(SettingKeys.LAST_ACCOUNT))
     }
+
+    @Test fun `groups - add, rename, unique names, collapse is remembered, delete keeps accounts`() = runBlocking {
+        val g = accounts.addGroup("Savings")!!
+        assertNull(accounts.addGroup(" savings "))
+        assertNull(accounts.addGroup(""))
+        val h = accounts.addGroup("Cards")!!
+        assertFalse(accounts.renameGroup(h, "SAVINGS"))
+        assertTrue(accounts.renameGroup(h, "Everyday"))
+        val a = accounts.save(null, AccountInput("Piggy", currency = "EUR", groupId = g)).second!!
+        accounts.setGroupCollapsed(g, true)
+        assertTrue(db.accountDao().groupById(g)!!.collapsed)
+        accounts.moveGroup(h, -1)
+        assertEquals(listOf(h, g), budget.snapshot().groups.sortedBy { it.sortOrder }.map { it.id })
+        accounts.deleteGroup(g)
+        assertNull(db.accountDao().groupById(g))
+        assertNull(db.accountDao().byId(a)!!.groupId)
+    }
 }

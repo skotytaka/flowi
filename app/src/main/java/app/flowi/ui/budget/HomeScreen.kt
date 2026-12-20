@@ -180,9 +180,10 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
 
         item(key = "accounts") {
             AccountsBlock(
-                data = ui.data, mainCurrency = ui.currency, th = th, tr = tr,
+                data = ui.data, converter = ui.converter, th = th, tr = tr, language = lang,
                 onAdd = { addAccount = true }, onManage = { manageAccounts = true },
                 onConvert = { showConverter = true },
+                onToggleGroup = { g -> vm.setGroupCollapsed(g.id, !g.collapsed) },
                 onEdit = { accountDialog = it },
             )
         }

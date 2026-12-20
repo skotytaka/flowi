@@ -12,6 +12,8 @@ import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.BudgetSummary
 import app.flowi.domain.budget.PeriodFilter
 import app.flowi.domain.model.AppSettings
+import app.flowi.domain.currency.FxTable
+import app.flowi.domain.currency.MoneyConverter
 import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
@@ -38,6 +40,8 @@ data class HomeUiState(
     val totalMoney: Money = Money.ZERO,
     /** Main currency (ISO code). */
     val currency: String = "USD",
+    /** Converts into the main currency with the cached and manual rates. */
+    val converter: MoneyConverter = MoneyConverter.identity("USD"),
 )
 
 /**
@@ -59,11 +63,14 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         viewModelScope.launch { c.settings.setHideAmounts(hide) }
     }
 
-    val home: StateFlow<HomeUiState> = combine(data, settings, period) { d, s, p ->
+    /** Cached and manual exchange rates. */
+    val rates: StateFlow<FxTable> = c.rates.observe().stateIn(viewModelScope, SharingStarted.Eagerly, FxTable.EMPTY)
+
+    val home: StateFlow<HomeUiState> = combine(data, settings, period, rates) { d, s, p, fx ->
         val summary = BudgetCalculator.summarize(d, PeriodFilter(p, s.monthResetDay, c.clock))
         val total = if (p == BudgetPeriod.ALL) summary.income
             else BudgetCalculator.summarize(d, PeriodFilter(BudgetPeriod.ALL, s.monthResetDay, c.clock)).income
-        HomeUiState(p, d, summary, total, s.currency)
+        HomeUiState(p, d, summary, total, s.currency, MoneyConverter(s.currency, fx))
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun setPeriod(p: BudgetPeriod) { period.value = p }
@@ -104,6 +111,12 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     fun restoreAccount(id: Long) = viewModelScope.launch { c.accounts.restore(id) }
 
     fun moveAccount(id: Long, delta: Int) = viewModelScope.launch { c.accounts.move(id, delta) }
+
+    fun addGroup(name: String, onResult: (Long?) -> Unit = {}) = viewModelScope.launch { onResult(c.accounts.addGroup(name)) }
+    fun renameGroup(id: Long, name: String, onResult: (Boolean) -> Unit = {}) = viewModelScope.launch { onResult(c.accounts.renameGroup(id, name)) }
+    fun deleteGroup(id: Long) = viewModelScope.launch { c.accounts.deleteGroup(id) }
+    fun moveGroup(id: Long, delta: Int) = viewModelScope.launch { c.accounts.moveGroup(id, delta) }
+    fun setGroupCollapsed(id: Long, collapsed: Boolean) = viewModelScope.launch { c.accounts.setGroupCollapsed(id, collapsed) }
 
     // ── Delete with undo ──
 

@@ -2,6 +2,7 @@ package app.flowi.data.repository
 
 import androidx.room.withTransaction
 import app.flowi.data.db.AccountEntity
+import app.flowi.data.db.AccountGroupEntity
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.db.toDomain
@@ -127,6 +128,49 @@ class AccountRepository(
         if (i < 0 || j !in ids.indices) return@withTransaction
         ids.add(j, ids.removeAt(i))
         setOrder(ids)
+    }
+
+    // ── Groups ──
+
+    /** New group at the end; null when the name is blank or already used. */
+    suspend fun addGroup(name: String): Long? {
+        val n = name.trim()
+        if (n.isEmpty()) return null
+        return db.withTransaction {
+            if (accounts.groups().any { it.name.equals(n, ignoreCase = true) }) return@withTransaction null
+            accounts.insertGroup(AccountGroupEntity(name = n, sortOrder = accounts.maxGroupSortOrder() + 1))
+        }
+    }
+
+    suspend fun renameGroup(id: Long, name: String): Boolean {
+        val n = name.trim()
+        if (n.isEmpty()) return false
+        return db.withTransaction {
+            val g = accounts.groupById(id) ?: return@withTransaction false
+            if (accounts.groups().any { it.id != id && it.name.equals(n, ignoreCase = true) }) return@withTransaction false
+            accounts.updateGroup(g.copy(name = n))
+            true
+        }
+    }
+
+    /** Removes the group; its accounts stay, without a group. */
+    suspend fun deleteGroup(id: Long) = db.withTransaction {
+        accounts.all().filter { it.groupId == id }.forEach { accounts.update(it.copy(groupId = null)) }
+        accounts.deleteGroup(id)
+    }
+
+    /** Collapsed or expanded on the Budget screen; remembered. */
+    suspend fun setGroupCollapsed(id: Long, collapsed: Boolean) = db.withTransaction {
+        accounts.groupById(id)?.let { accounts.updateGroup(it.copy(collapsed = collapsed)) }
+    }
+
+    suspend fun moveGroup(id: Long, delta: Int) = db.withTransaction {
+        val list = accounts.groups().sortedWith(compareBy({ it.sortOrder }, { it.id })).toMutableList()
+        val i = list.indexOfFirst { it.id == id }
+        val j = i + delta
+        if (i < 0 || j !in list.indices) return@withTransaction
+        list.add(j, list.removeAt(i))
+        list.forEachIndexed { k, g -> if (g.sortOrder != k) accounts.updateGroup(g.copy(sortOrder = k)) }
     }
 
     /** The last account an entry was added to, if it still exists. */
