@@ -22,10 +22,13 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 | Phase | State | Version |
 |---|---|---|
 | 1a Foundation, data | Done (local commits up to `8c12121`) | 1.0.0-alpha01 |
-| 1b Structure and safety | Done, awaiting the owner's manual check | 1.0.0-alpha02 (versionCode 101) |
-| 2 to 7 | Not started | |
+| 1b Structure and safety | Done, checked by the owner on the phone | 1.0.0-alpha02 (versionCode 101) |
+| 2 Security and privacy | Done, awaiting the owner's manual check | 1.0.0-alpha03 (versionCode 102) |
+| 3 to 7 | Not started | |
 
 **1b notes.** Room schema stays v1 (no migration needed; alpha01 data is kept as is). Item 2's planned "export old data" button is on a screen shown instead of the app when the `jb_v3` move fails; the app no longer runs on the old data in that case. Charts keep a left-to-right axis in Arabic. Amount fields also accept a comma as decimal separator. Desugaring (item 9) was dropped by decision 7.
+
+**2 notes.** Lock settings, the PIN record and the wrong-PIN state live in their own SharedPreferences file (`flowi_security`), outside the database, so they are read before anything else and never travel in backups. The PBKDF2 iteration count is measured on the phone when the PIN is set (about 250 ms, between 50,000 and 2,000,000) and stored with it. A fingerprint unlock also clears the wrong-PIN count. While locked, the app's screens are not composed, so their unsaved state (open dialog, current tab) is reset. The lock timer pause for system screens covers every `ActivityResultLauncher` (via `rememberLockAwareLauncher`) and the biometric prompt; opening the GitHub link in About is not paused. On Android 8.0/8.1 the theme is AppCompat-based because the androidx.biometric fingerprint dialog needs it there. "Hide amounts" does not mask the AI analysis text or amounts being typed into fields.
 
 ---
 
@@ -137,7 +140,7 @@ Items 3, 5, 6, 7, 8 below, plus RTL from the app language and moving the budget 
 8. **Selective delete**: Settings → Data: by period (date range), by category, or everything. Confirmation lists what will go ("23 expenses, 4 incomes, total 1 234,56 €").
 9. Also in Phase 1: RTL from app language (risk 8), core library desugaring, README and version.
 
-### Phase 2: Security and privacy
+### Phase 2: Security and privacy (done)
 App lock with a `LockManager` observing `ProcessLifecycleOwner`. Background timestamp from `SystemClock.elapsedRealtime()`; lock if elapsed > grace (Immediately / 1 min default / 5 min). Cold start always locks (state is in memory only). A `pauseLock()`/`resumeLock()` pair wraps every `ActivityResultLauncher` we start (SAF, camera, share, speech, biometric) so external screens never trigger a lock. PIN: 4–6 digits, PBKDF2-SHA256 hash with salt, then HMAC-SHA256 with a Keystore key; attempts counter and lockout times (30 s, 1 min, 5 min, 15 min...) stored with `elapsedRealtime` plus boot count so rebooting does not reset the delay. Biometrics: `BiometricPrompt` with `BIOMETRIC_STRONG` and a Keystore key that requires authentication and is invalidated when biometrics change; on `KeyPermanentlyInvalidatedException` fall back to PIN and tell the user. Forgot PIN: explain, suggest export, type a confirm word, then wipe database, prefs, files and keys. Hide in recents: `setRecentsScreenshotEnabled(false)` on API 33+, `FLAG_SECURE` below with an explanation. Hide amounts: a single `AmountMasker` used by every money text.
 
 ### Phase 3: Accounts and multiple currencies

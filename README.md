@@ -5,7 +5,7 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha02 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha03 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
@@ -43,6 +43,14 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Backups from every earlier version (0.9.x) import correctly; every import is verified before it is saved, and Flowi shows a report of counts, totals and anything it had to correct
 - Delete data by period, by category, or everything (settings and keys are kept)
 
+**Security and privacy**
+- Optional app lock with a 4–6 digit PIN, asked for on start and after the app was in the background longer than you choose (immediately, 1 minute or 5 minutes)
+- Optional fingerprint or face unlock (strong sensors only); the PIN always works, and if the phone's fingerprints or faces change, biometric unlock turns itself off until you turn it on again
+- The PIN is never stored: only a salted PBKDF2-SHA256 hash, sealed with a key that never leaves the phone's Keystore; after 5 wrong PINs the waits grow from 30 seconds to an hour, and restarting the app or the phone does not shorten them
+- Forgot PIN: the app can be reset to a fresh install (all data deleted, after typing a confirmation word); exported backups stay
+- Hide content in recent apps (on Android 12 and older this also blocks screenshots)
+- Hide amounts: one tap on the eye in the Budget screen shows every amount in the app as ••••
+
 **Personalisation**
 - Languages: English, Ukrainian, German, Arabic (right-to-left layout), Chinese
 - Currencies: Dollar, Euro, Hryvnia, Pound, Zloty, Koruna, Rupiah
@@ -71,8 +79,10 @@ app/src/main/java/app/flowi/
   data/repository/      budget, settings and backup repositories
   data/backup/          backup file format, automatic backup worker
   data/crypto/          Keystore secrets, encrypted backup files
+  data/security/        app lock: PIN hashing, wrong-PIN waits, fingerprint key, reset
   data/legacy/          0.9.x import: parsing, planning, verification report
   data/ai/              AI analysis providers
+  ui/lock/              lock screen, PIN keypad and dialogs, fingerprint prompt
   ui/                   root app, theme, strings, components, dialogs and the
                         budget, stats, history and settings screens with their ViewModels
 ```
