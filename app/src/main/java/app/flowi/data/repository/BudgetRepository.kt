@@ -12,6 +12,8 @@ import app.flowi.data.db.toDomain
 import app.flowi.data.db.toEntity
 import app.flowi.domain.budget.BudgetCalculator
 import app.flowi.domain.currency.Currencies
+import app.flowi.domain.currency.MainCurrency
+import app.flowi.domain.currency.MoneyConverter
 import app.flowi.domain.budget.normalizeDate
 import app.flowi.domain.budget.todayIso
 import app.flowi.domain.model.BudgetData
@@ -289,18 +291,34 @@ class BudgetRepository(
 
     // ── Selective delete (Settings → Data) ──
 
+    /**
+     * Count and total of [rows] per type; totals in the main currency (rate
+     * of each entry's date). Entries without a rate are counted in
+     * [DeletePreview.unconverted], not added as if 1:1.
+     */
+    private fun preview(data: BudgetData, rows: List<Txn>, converter: MoneyConverter, transferCount: Int = 0, categories: Int = 0, accountCount: Int = 0): DeletePreview {
+        var unconverted = 0
+        fun sum(type: TxnType): Pair<Int, Money> {
+            val l = rows.filter { it.type == type }
+            var total = 0L
+            l.forEach { t ->
+                val m = MainCurrency.amountOf(t, data, converter)
+                if (m == null) unconverted++ else total = Math.addExact(total, m.minor)
+            }
+            return l.size to Money(total)
+        }
+        return DeletePreview(sum(TxnType.EXPENSE), sum(TxnType.INCOME), categories, transferCount, accountCount, unconverted)
+    }
+
     /** Entries in an inclusive ISO date range. Null when the range is invalid. */
-    suspend fun previewRange(from: String, to: String): DeletePreview? {
+    suspend fun previewRange(from: String, to: String, converter: MoneyConverter): DeletePreview? {
         val f = normalizeDate(from) ?: return null
         val t = normalizeDate(to) ?: return null
         if (f > t) return null
-        return db.withTransaction {
-            DeletePreview(
-                expenses = txns.countSumInRange(TxnType.EXPENSE.key, f, t).let { it.count to Money(it.total) },
-                incomes = txns.countSumInRange(TxnType.INCOME.key, f, t).let { it.count to Money(it.total) },
-                transfers = transfers.countInRange(f, t),
-            )
-        }
+        val data = snapshot()
+        // same rule as the delete: readable dates inside the range
+        val rows = data.txns.filter { it.date.length == 10 && it.date >= f && it.date <= t }
+        return preview(data, rows, converter, transferCount = db.withTransaction { transfers.countInRange(f, t) })
     }
 
     /** Deletes every entry dated [from]..[to] (inclusive). Entries with unreadable dates are kept. */
@@ -312,11 +330,9 @@ class BudgetRepository(
         return true
     }
 
-    suspend fun previewCategory(id: Long): DeletePreview = db.withTransaction {
-        DeletePreview(
-            expenses = txns.countSumInCategory(TxnType.EXPENSE.key, id).let { it.count to Money(it.total) },
-            incomes = 0 to Money.ZERO,
-        )
+    suspend fun previewCategory(id: Long, converter: MoneyConverter): DeletePreview {
+        val data = snapshot()
+        return preview(data, data.txns.filter { it.isExpense && it.categoryId == id }, converter)
     }
 
     /**
@@ -329,13 +345,11 @@ class BudgetRepository(
         if (alsoCategory && !row.isUnallocated) categories.deleteById(id)
     }
 
-    suspend fun previewAll(): DeletePreview = db.withTransaction {
-        DeletePreview(
-            expenses = txns.countSum(TxnType.EXPENSE.key).let { it.count to Money(it.total) },
-            incomes = txns.countSum(TxnType.INCOME.key).let { it.count to Money(it.total) },
-            categories = categories.countActive(),
-            transfers = transfers.count(),
-            accounts = accounts.all().size,
+    suspend fun previewAll(converter: MoneyConverter): DeletePreview {
+        val data = snapshot()
+        return preview(
+            data, data.txns, converter, transferCount = data.transfers.size,
+            categories = data.categories.count { it.isActive }, accountCount = data.accounts.size,
         )
     }
 
@@ -375,6 +389,8 @@ data class DeletePreview(
     val categories: Int = 0,
     val transfers: Int = 0,
     val accounts: Int = 0,
+    /** Entries counted but not in the totals: no exchange rate for their currency. */
+    val unconverted: Int = 0,
 ) {
     val isEmpty: Boolean get() = expenses.first == 0 && incomes.first == 0 && categories == 0 && transfers == 0
 }

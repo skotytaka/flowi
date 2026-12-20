@@ -167,6 +167,10 @@ fun DeleteDataSection(
                         t(tr, "del_summary_categories").replace("{n}", "${p.categories}"),
                         color = th.fg, fontSize = 14.sp
                     )
+                    if (p.unconverted > 0) Text(
+                        t(tr, "del_summary_unconverted").replace("{n}", "${p.unconverted}"),
+                        color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp
+                    )
                     if (scope != "category" && p.transfers > 0) Text(
                         t(tr, "del_summary_transfers").replace("{n}", "${p.transfers}"),
                         color = th.fg, fontSize = 14.sp

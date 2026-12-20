@@ -35,6 +35,7 @@ import androidx.compose.ui.zIndex
 import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.model.Account
 import app.flowi.ui.accounts.AccountDialog
+import app.flowi.ui.rates.formatRateDate
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.flowi.flowiViewModelFactory
 import app.flowi.ui.rates.ConverterDialog
@@ -144,7 +145,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
         // Gradient balance header with an animated counter. animateMoney lives
         // inside this item, so the count-up animation recomposes only this card.
         item(key = "balance") {
-            val shownTotal = animateMoney(ui.totalMoney)
+            val shownTotal = animateMoney(ui.total.amount)
             Column(
                 Modifier
                     .fillMaxWidth()
@@ -166,15 +167,37 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                     }
                 }
                 Text(
-                    "${shownTotal.shown(sym)}",
+                    (if (ui.total.isApproximate) "≈ " else "") + shownTotal.shown(sym),
                     color = th.bg, fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp
                 )
+                ui.total.oldestRateDate?.let { d ->
+                    Text(t(tr, "total_rates_note").replace("{date}", formatRateDate(d, lang)),
+                        color = th.bg.copy(alpha = 0.75f), fontSize = 11.sp)
+                }
+                if (!ui.total.isComplete) {
+                    Text(
+                        t(tr, "total_incomplete").replace("{accounts}",
+                            ui.total.missing.joinToString(", ") { "${it.name} (${it.currency})" }),
+                        color = th.bg, fontSize = 11.sp, fontWeight = FontWeight.Medium
+                    )
+                }
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     StatMini("↑ ${pIncSum.shown(sym)}", t(tr,"income_lbl"), th.bg)
                     StatMini("↓ ${pExpSum.shown(sym)}", t(tr,"expenses_lbl"), th.bg)
                     StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg)
                 }
+            }
+        }
+
+        if (ui.unconverted.isNotEmpty()) {
+            item(key = "unconverted") {
+                val currencies = ui.unconverted.mapNotNull { ui.data.account(it.accountId)?.currency }.distinct().joinToString(", ")
+                Text(
+                    t(tr, "entries_unconverted").replace("{n}", "${ui.unconverted.size}").replace("{currencies}", currencies),
+                    color = kBad, fontSize = 12.sp, lineHeight = 16.sp,
+                    modifier = Modifier.padding(horizontal = 4.dp)
+                )
             }
         }
 

@@ -3,6 +3,7 @@ package app.flowi.domain.currency
 import app.flowi.domain.model.Account
 import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.Money
+import app.flowi.domain.model.Txn
 
 /**
  * A sum of account balances in the main currency. Accounts whose currency
@@ -42,4 +43,39 @@ object AccountTotals {
 
     /** The home total: every active account that counts in the total. */
     fun home(data: BudgetData, converter: MoneyConverter): MoneyTotal = total(data, data.activeAccounts, converter)
+}
+
+/**
+ * The budget data with every entry in the main currency, each converted at
+ * the rate of its own date (or the last one before it; with none, the
+ * latest cached). Entries whose currency has no rate at all are left out of
+ * [data] and listed in [unconverted]: budgets, stats and the AI summary are
+ * then incomplete, never silently 1:1. Transfers are not entries and never
+ * count as income or spending.
+ */
+data class InMain(val data: BudgetData, val unconverted: List<Txn>, val main: String) {
+    val isComplete: Boolean get() = unconverted.isEmpty()
+}
+
+object MainCurrency {
+
+    fun of(data: BudgetData, converter: MoneyConverter): InMain {
+        val currencyOf = data.accounts.associate { it.id to it.currency }
+        val out = ArrayList<Txn>(data.txns.size)
+        val missing = ArrayList<Txn>()
+        data.txns.forEach { t ->
+            // entries of an unknown account predate accounts: main currency
+            val cur = currencyOf[t.accountId] ?: converter.main
+            if (cur == converter.main) out += t
+            else {
+                val m = converter.toMain(t.amount, cur, t.date)
+                if (m == null) missing += t else out += t.copy(amount = m)
+            }
+        }
+        return InMain(data.copy(txns = out), missing, converter.main)
+    }
+
+    /** One entry's amount in the main currency, or null without a rate. */
+    fun amountOf(t: Txn, data: BudgetData, converter: MoneyConverter): Money? =
+        converter.toMain(t.amount, data.account(t.accountId)?.currency ?: converter.main, t.date)
 }

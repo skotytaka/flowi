@@ -12,6 +12,7 @@ import app.flowi.data.backup.AutoBackupPolicy
 import app.flowi.data.backup.AutoBackupWorker
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.repository.DeletePreview
+import app.flowi.domain.currency.MoneyConverter
 import app.flowi.domain.model.Category
 import app.flowi.data.crypto.BackupDecryptionException
 import app.flowi.data.repository.PasswordRequiredException
@@ -166,9 +167,12 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
         .map { d -> d.active + d.categories.filter { it.isArchived }.sortedBy { it.name } + listOfNotNull(d.unallocated) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
-    suspend fun previewRange(from: String, to: String): DeletePreview? = c.budget.previewRange(from, to)
-    suspend fun previewCategory(id: Long): DeletePreview = c.budget.previewCategory(id)
-    suspend fun previewAll(): DeletePreview = c.budget.previewAll()
+    /** Totals in previews are in the main currency, like everywhere else. */
+    private suspend fun converter() = MoneyConverter(settings.value.currency, c.rates.table())
+
+    suspend fun previewRange(from: String, to: String): DeletePreview? = c.budget.previewRange(from, to, converter())
+    suspend fun previewCategory(id: Long): DeletePreview = c.budget.previewCategory(id, converter())
+    suspend fun previewAll(): DeletePreview = c.budget.previewAll(converter())
     suspend fun deleteRange(from: String, to: String) = c.budget.deleteRange(from, to)
     suspend fun deleteCategoryData(id: Long, alsoCategory: Boolean) = c.budget.deleteCategoryData(id, alsoCategory)
     suspend fun deleteAll() = c.budget.deleteEverything()

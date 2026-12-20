@@ -118,7 +118,7 @@ class TransferRepositoryTest {
     @Test fun `deleting a date range also deletes transfers in it`() = runBlocking {
         transfers.add(TransferInput(eur, cash, Money(1_00), Money(1_00), "2026-12-10"))
         transfers.add(TransferInput(eur, cash, Money(1_00), Money(1_00), "2026-11-10"))
-        assertEquals(1, budget.previewRange("2026-12-01", "2026-12-31")!!.transfers)
+        assertEquals(1, budget.previewRange("2026-12-01", "2026-12-31", app.flowi.domain.currency.MoneyConverter.identity("EUR"))!!.transfers)
         budget.deleteRange("2026-12-01", "2026-12-31")
         assertEquals(listOf("2026-11-10"), db.transferDao().all().map { it.date })
     }

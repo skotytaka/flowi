@@ -5,6 +5,9 @@ import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.PeriodFilter
 import app.flowi.domain.budget.parseIsoDate
 import app.flowi.domain.budget.todayIso
+import app.flowi.domain.currency.AccountTotals
+import app.flowi.domain.currency.MainCurrency
+import app.flowi.domain.currency.MoneyConverter
 import app.flowi.domain.model.AppSettings
 import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.CategoryKind
@@ -45,12 +48,17 @@ object Ai {
      * spending pace can be reasoned about.
      */
     fun buildDataSummary(
-        data: BudgetData,
+        raw: BudgetData,
         settings: AppSettings,
         sym: String,
         clock: Clock = Clock.systemDefaultZone(),
+        converter: MoneyConverter = MoneyConverter.identity(settings.currency),
     ): String {
         val sb = StringBuilder()
+        // every entry in the main currency, at the rate of its date
+        val inMain = MainCurrency.of(raw, converter)
+        val data = inMain.data
+        val total = AccountTotals.home(raw, converter)
         val monthFilter = PeriodFilter(BudgetPeriod.MONTH, settings.monthResetDay, clock)
         val (mStart, mEnd) = monthFilter.monthRange
         val byId = data.categories.associateBy { it.id }
@@ -68,13 +76,25 @@ object Ai {
         val expenses = data.expenses
         val incomes = data.incomes
 
-        sb.appendLine("CURRENCY: $sym")
+        sb.appendLine("MAIN CURRENCY: ${settings.currency} ($sym). ALL AMOUNTS BELOW ARE IN THE MAIN CURRENCY; entries in accounts with another currency were converted at the exchange rate of their date.")
+        sb.appendLine("TRANSFERS between the user's own accounts are not income and not spending; they are left out of every figure below.")
+        if (!inMain.isComplete) {
+            sb.appendLine("NOTE: ${inMain.unconverted.size} entries in ${inMain.unconverted.mapNotNull { raw.account(it.accountId)?.currency }.distinct().joinToString(", ")} have no exchange rate yet and are left out.")
+        }
         sb.appendLine("TODAY: $today (${parseIsoDate(today)!!.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)})")
         sb.appendLine("BUDGET RULE: the user's budget month restarts on day ${settings.monthResetDay} of every calendar month (allocations and \"this month\" totals reset then).")
         sb.appendLine("ALLOCATION RULE: I = income of the viewed period, R = fixed categories, NI = I - R; every percentage category gets its percent of NI. All-time NI right now: ${m(all.allocation.percentBase)}.")
         sb.appendLine("CATEGORY TYPES: SAVINGS categories (emergency funds, investing, etc.) are money the user deliberately sets aside — NOT consumption. Treat them as savings contributions, never as overspending.")
         sb.appendLine("CURRENT BUDGET MONTH: $mStart (inclusive) .. $mEnd (exclusive) — today is day $elapsedDays of $totalDays (${(elapsedDays * 100 / totalDays)}% of the period elapsed).")
-        sb.appendLine("CURRENT TOTAL MONEY: ${m(all.income)}")
+        sb.appendLine("MONEY THE USER HAS NOW (balances of accounts counted in the total, latest rates): ${m(total.amount)}" +
+            (if (total.isComplete) "" else " (incomplete: no rate for ${total.missing.joinToString(", ") { it.currency }})"))
+        sb.appendLine()
+        sb.appendLine("== ACCOUNTS (name | currency | balance in its currency | ≈ in main currency | counted in total) ==")
+        raw.activeAccounts.forEach { a ->
+            val bal = raw.balance(a)
+            val inMainBal = converter.toMain(bal, a.currency)?.let { m(it) } ?: "no rate"
+            sb.appendLine("- ${a.name} | ${a.currency} | ${m(bal)} | $inMainBal | ${if (a.includeInTotal) "yes" else "no"}")
+        }
         sb.appendLine()
         sb.appendLine("== CATEGORIES AND THEIR BUDGET RULES ==")
         all.lines.forEach { line ->

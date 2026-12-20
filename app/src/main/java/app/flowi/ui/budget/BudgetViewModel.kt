@@ -14,8 +14,14 @@ import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.BudgetSummary
 import app.flowi.domain.budget.PeriodFilter
 import app.flowi.domain.model.AppSettings
+import app.flowi.domain.currency.AccountTotals
 import app.flowi.domain.currency.FxTable
+import app.flowi.domain.currency.InMain
+import app.flowi.domain.currency.MainCurrency
 import app.flowi.domain.currency.MoneyConverter
+import app.flowi.domain.currency.MoneyTotal
+import app.flowi.domain.budget.normalizeDate
+import app.flowi.domain.budget.todayIso
 import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
@@ -38,12 +44,14 @@ data class HomeUiState(
     val period: BudgetPeriod = BudgetPeriod.ALL,
     val data: BudgetData = BudgetData(),
     val summary: BudgetSummary? = null,
-    /** All-time income: the "total money" header. */
-    val totalMoney: Money = Money.ZERO,
+    /** Money you have now: balances of the accounts counted in the total, in the main currency. */
+    val total: MoneyTotal = MoneyTotal(Money.ZERO, emptyList(), null),
     /** Main currency (ISO code). */
     val currency: String = "USD",
     /** Converts into the main currency with the cached and manual rates. */
     val converter: MoneyConverter = MoneyConverter.identity("USD"),
+    /** Entries left out of budgets because their currency has no rate yet. */
+    val unconverted: List<Txn> = emptyList(),
 )
 
 /**
@@ -68,18 +76,34 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     /** Cached and manual exchange rates. */
     val rates: StateFlow<FxTable> = c.rates.observe().stateIn(viewModelScope, SharingStarted.Eagerly, FxTable.EMPTY)
 
-    val home: StateFlow<HomeUiState> = combine(data, settings, period, rates) { d, s, p, fx ->
-        val summary = BudgetCalculator.summarize(d, PeriodFilter(p, s.monthResetDay, c.clock))
-        val total = if (p == BudgetPeriod.ALL) summary.income
-            else BudgetCalculator.summarize(d, PeriodFilter(BudgetPeriod.ALL, s.monthResetDay, c.clock)).income
-        HomeUiState(p, d, summary, total, s.currency, MoneyConverter(s.currency, fx))
+    private val converter: StateFlow<MoneyConverter> = combine(settings, rates) { s, fx -> MoneyConverter(s.currency, fx) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, MoneyConverter.identity("USD"))
+
+    /** Every entry in the main currency (rate of its date); budgets are computed from this. */
+    val inMain: StateFlow<InMain> = combine(data, converter) { d, conv -> MainCurrency.of(d, conv) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, InMain(BudgetData(), emptyList(), "USD"))
+
+    val home: StateFlow<HomeUiState> = combine(data, inMain, settings, period, converter) { d, m, s, p, conv ->
+        val summary = BudgetCalculator.summarize(m.data, PeriodFilter(p, s.monthResetDay, c.clock))
+        HomeUiState(p, d, summary, AccountTotals.home(d, conv), s.currency, conv, m.unconverted)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun setPeriod(p: BudgetPeriod) { period.value = p }
 
     /** Summary of the current data for [p]; used by dialogs to show what is left. */
     fun summary(p: BudgetPeriod): BudgetSummary =
-        BudgetCalculator.summarize(data.value, PeriodFilter(p, settings.value.monthResetDay, c.clock))
+        BudgetCalculator.summarize(inMain.value.data, PeriodFilter(p, settings.value.monthResetDay, c.clock))
+
+    /** [amount] of [accountId]'s currency on [date] in the main currency; null without a rate. */
+    fun toMain(amount: Money, accountId: Long?, date: String): Money? {
+        val conv = converter.value
+        val cur = data.value.account(accountId)?.currency ?: conv.main
+        return conv.toMain(amount, cur, normalizeDate(date) ?: todayIso(c.clock))
+    }
+
+    /** The main currency of an account's entries is not the main currency. */
+    fun isForeign(accountId: Long?): Boolean =
+        data.value.account(accountId)?.currency?.let { it != converter.value.main } ?: false
 
     fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null) =
         viewModelScope.launch { repo.addIncome(source, amount, date, accountId) }

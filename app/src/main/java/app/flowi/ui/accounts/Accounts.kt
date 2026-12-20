@@ -433,7 +433,16 @@ fun AccountDialog(
     if (confirmDelete && existing != null) {
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
-            text = { Text(t(tr, if (used) "confirm_archive_account" else "confirm_delete_account"), color = th.fg) },
+            text = {
+                val bal = data.balance(existing)
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(t(tr, if (used) "confirm_archive_account" else "confirm_delete_account"), color = th.fg)
+                    if (used && bal.minor != 0L && existing.includeInTotal) Text(
+                        t(tr, "archive_balance_note").replace("{amount}", bal.inCurrency(existing.currency)),
+                        color = kBad, fontSize = 12.sp
+                    )
+                }
+            },
             confirmButton = {
                 TextButton(onClick = { vm.deleteAccount(existing.id); confirmDelete = false; onDismiss() }) {
                     Text(t(tr, "delete"), color = kBad, fontWeight = FontWeight.SemiBold)

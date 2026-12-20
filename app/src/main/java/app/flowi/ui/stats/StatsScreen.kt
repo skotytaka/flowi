@@ -24,6 +24,10 @@ import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.PeriodFilter
 import app.flowi.domain.model.AppSettings
 import app.flowi.domain.model.BudgetData
+import app.flowi.domain.currency.InMain
+import app.flowi.domain.currency.MainCurrency
+import app.flowi.domain.currency.MoneyConverter
+import kotlinx.coroutines.flow.combine
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.sumMoney
 import app.flowi.ui.components.AnimatedBarChart
@@ -44,18 +48,22 @@ import kotlinx.coroutines.flow.stateIn
 /** Stats screen data and the AI analysis request. */
 class StatsViewModel(private val c: AppContainer) : ViewModel() {
     val clock = c.clock
-    val data: StateFlow<BudgetData> =
-        c.budget.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetData())
     val settings: StateFlow<AppSettings> =
         c.settings.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppSettings())
 
+    /** Entries in the main currency, each at the rate of its date. Stats never include transfers. */
+    val inMain: StateFlow<InMain> =
+        combine(c.budget.observe(), c.settings.observe(), c.rates.observe()) { d, s, fx -> MainCurrency.of(d, MoneyConverter(s.currency, fx)) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InMain(BudgetData(), emptyList(), "USD"))
+
     suspend fun apiKey(): String = c.settings.apiKey().trim()
 
-    /** Sends the localized prompt plus the budget summary to the chosen provider. */
+    /** Sends the localized prompt plus the budget summary (in the main currency) to the chosen provider. */
     suspend fun analyze(apiKey: String, prompt: String, sym: String): Result<String> {
         val d = c.budget.snapshot()
         val s = c.settings.observe().first()
-        return Ai.analyze(s.aiProvider, apiKey, prompt + "\n\n" + Ai.buildDataSummary(d, s, sym, clock))
+        val conv = MoneyConverter(s.currency, c.rates.table())
+        return Ai.analyze(s.aiProvider, apiKey, prompt + "\n\n" + Ai.buildDataSummary(d, s, sym, clock, conv))
     }
 }
 
@@ -66,7 +74,8 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
     var aiConfirm by remember { mutableStateOf(false) }   // v0.9.1: ask first
     var aiOpen    by remember { mutableStateOf(false) }
 
-    val data     by vm.data.collectAsState()
+    val main     by vm.inMain.collectAsState()
+    val data     = main.data
     val settings by vm.settings.collectAsState()
     val filtered = remember(data, period, settings.monthResetDay) {
         val f = PeriodFilter(BudgetPeriod.of(period), settings.monthResetDay, vm.clock)
@@ -98,6 +107,13 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
             ),
             period, th
         ) { period = it }
+
+        if (!main.isComplete) {
+            Text(
+                t(tr, "stats_unconverted").replace("{n}", "${main.unconverted.size}"),
+                color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp
+            )
+        }
 
         if (filtered.isEmpty()) {
             EmptyState(

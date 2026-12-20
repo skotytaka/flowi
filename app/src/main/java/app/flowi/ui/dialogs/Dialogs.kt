@@ -61,6 +61,19 @@ fun CurrencyTag(code: String?, th: AppThemeData) {
     if (code != null) Text(Currencies.symbol(code), color = th.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
 }
 
+/**
+ * Under an amount in another currency than the main one: what it is in the
+ * main currency (rate of the entry's date), or that there is no rate yet.
+ */
+@Composable
+fun InMainLine(vm: BudgetViewModel, account: Long?, amount: Money, inMain: Money?, sym: String, tr: Map<String, String>, th: AppThemeData) {
+    if (!vm.isForeign(account) || !amount.isPositive) return
+    Text(
+        if (inMain != null) "≈ ${inMain.shown(sym)}" else t(tr, "no_rate_not_checked"),
+        fontSize = 11.sp, color = th.fg.copy(alpha = 0.55f)
+    )
+}
+
 /** Display name of a category; the Unallocated row is shown translated. */
 fun catDisplay(c: Category?, tr: Map<String, String>): String =
     when {
@@ -292,7 +305,9 @@ fun SpendDialog(
     val remaining = remember(data, target, period) { vm.summary(period).remaining(target) }
     val amtVal    = Money.parse(amountStr) ?: Money.ZERO
     val odOn      = targetCat?.let { !it.isUnallocated && it.overdraft } ?: false
-    val status    = BudgetCalculator.spendStatus(remaining, amtVal, odOn)
+    // budgets are in the main currency: compare the amount converted at the entry date's rate
+    val amtMain   = vm.toMain(amtVal, account, dateStr)
+    val status    = if (amtMain == null) 0 else BudgetCalculator.spendStatus(remaining, amtMain, odOn)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -361,6 +376,7 @@ fun SpendDialog(
                     2 -> Text(t(tr,"over_error"), fontSize = 11.sp, color = kBad)
                     1 -> Text(t(tr,"over_warn"), fontSize = 11.sp, color = kWarn)
                 }
+                InMainLine(vm, account, amtVal, amtMain, sym, tr, th)
                 OutlinedTextField(
                     value = desc, onValueChange = { desc = it },
                     label = { Text(t(tr,"description")) },
@@ -418,11 +434,13 @@ fun EditExpenseDialog(
 
     // v0.9.6: overdraft check — the original amount returns to the pool first
     val categoryRow = data.category(category)
+    // the original amount (as counted, in the main currency) returns to the pool first
     val remaining = remember(data, category) { vm.summary(BudgetPeriod.ALL).remaining(category) } +
-        (if (category == expense.categoryId) expense.amount else Money.ZERO)
+        (if (category == expense.categoryId) vm.toMain(expense.amount, expense.accountId, expense.date) ?: Money.ZERO else Money.ZERO)
     val amtVal = Money.parse(amountStr) ?: Money.ZERO
     val odOn   = categoryRow?.let { !it.isUnallocated && it.overdraft } ?: false
-    val status = BudgetCalculator.spendStatus(remaining, amtVal, odOn)
+    val amtMain = vm.toMain(amtVal, account, date.ifBlank { expense.date })
+    val status = if (amtMain == null) 0 else BudgetCalculator.spendStatus(remaining, amtMain, odOn)
 
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -472,6 +490,7 @@ fun EditExpenseDialog(
                     2 -> Text(t(tr,"over_error"), fontSize = 11.sp, color = kBad)
                     1 -> Text(t(tr,"over_warn"), fontSize = 11.sp, color = kWarn)
                 }
+                InMainLine(vm, account, amtVal, amtMain, sym, tr, th)
                 OutlinedTextField(
                     value = desc, onValueChange = { desc = it }, label = { Text(t(tr,"description")) },
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
@@ -617,8 +636,9 @@ fun SplitExpenseDialog(
     val summaryAll = remember(data) { vm.summary(BudgetPeriod.ALL) }
     val remainingByCat = parts.map { it.first }.distinct()
         .associateWith { summaryAll.remaining(it) }
+    // budgets are in the main currency; without a rate the parts are not checked
     val enteredByCat = parts.groupBy { it.first }
-        .mapValues { (_, l) -> Money.sum(l.map { Money.parse(it.second) ?: Money.ZERO }) }
+        .mapValues { (_, l) -> Money.sum(l.map { Money.parse(it.second) ?: Money.ZERO }).let { vm.toMain(it, account, dateStr) ?: Money.ZERO } }
     fun statusOf(cat: Long): Int {
         val od = data.category(cat)?.let { !it.isUnallocated && it.overdraft } ?: false
         return BudgetCalculator.spendStatus(remainingByCat[cat] ?: Money.ZERO, enteredByCat[cat] ?: Money.ZERO, od)
@@ -739,12 +759,13 @@ fun SplitExpenseDialog(
                     Text(
                         "${t(tr,"split_total")}: " +
                             amounts.joinToString(" + ") { it.format() } +
-                            " = ${total.format()} $sym",
+                            " = ${total.format()} ${data.account(account)?.currency?.let { Currencies.symbol(it) } ?: sym}",
                         fontSize   = 12.sp,
                         color      = th.accent,
                         fontWeight = FontWeight.Medium
                     )
                 }
+                InMainLine(vm, account, total, vm.toMain(total, account, dateStr), sym, tr, th)
             }
         },
         confirmButton = {

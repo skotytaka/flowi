@@ -51,7 +51,7 @@ class SelectiveDeleteTest {
     @Test fun `by period counts and deletes both kinds of entries, inclusive`() = runBlocking {
         val d = budget.snapshot()
         val inRange = d.txns.filter { it.date.length == 10 && it.date >= "2026-12-01" && it.date <= "2026-12-31" }
-        val p = budget.previewRange("2026-12-01", "31.12.2026")!!
+        val p = budget.previewRange("2026-12-01", "31.12.2026", app.flowi.domain.currency.MoneyConverter.identity("EUR"))!!
         assertEquals(inRange.count { it.type == app.flowi.domain.model.TxnType.EXPENSE }, p.expenses.first)
         assertEquals(inRange.count { it.type == app.flowi.domain.model.TxnType.INCOME }, p.incomes.first)
         assertEquals(Money.sum(inRange.filter { it.type == app.flowi.domain.model.TxnType.EXPENSE }.map { it.amount }), p.expenses.second)
@@ -65,15 +65,15 @@ class SelectiveDeleteTest {
 
     @Test fun `by period refuses a reversed or unreadable range`() = runBlocking {
         val before = budget.snapshot()
-        assertNull(budget.previewRange("2026-12-31", "2026-12-01"))
-        assertNull(budget.previewRange("x", "2026-12-01"))
+        assertNull(budget.previewRange("2026-12-31", "2026-12-01", app.flowi.domain.currency.MoneyConverter.identity("EUR")))
+        assertNull(budget.previewRange("x", "2026-12-01", app.flowi.domain.currency.MoneyConverter.identity("EUR")))
         assertTrue(!budget.deleteRange("2026-12-31", "2026-12-01"))
         assertEquals(before, budget.snapshot())
     }
 
     @Test fun `by category deletes its expenses and keeps or removes the category`() = runBlocking {
         val food = budget.snapshot().active.single { it.name == "Food" }
-        val p = budget.previewCategory(food.id)
+        val p = budget.previewCategory(food.id, app.flowi.domain.currency.MoneyConverter.identity("EUR"))
         assertEquals(Money(12345), p.expenses.second)
         val others = budget.snapshot().expenses.filter { it.categoryId != food.id }
         budget.deleteCategoryData(food.id, alsoCategory = false)
@@ -100,7 +100,7 @@ class SelectiveDeleteTest {
     }
 
     @Test fun `everything removes data but keeps settings and keys`() = runBlocking {
-        val p = budget.previewAll()
+        val p = budget.previewAll(app.flowi.domain.currency.MoneyConverter.identity("EUR"))
         assertEquals(8, p.expenses.first)
         assertEquals(3, p.incomes.first)
         assertEquals(5, p.categories)
@@ -108,7 +108,7 @@ class SelectiveDeleteTest {
         val d = budget.snapshot()
         assertTrue(d.txns.isEmpty())
         assertEquals(listOf(true), d.categories.map { it.isUnallocated })
-        assertTrue(budget.previewAll().isEmpty)
+        assertTrue(budget.previewAll(app.flowi.domain.currency.MoneyConverter.identity("EUR")).isEmpty)
         assertEquals("uk", settings.get(SettingKeys.LANGUAGE))
         assertEquals("EUR", settings.get(SettingKeys.CURRENCY))
         assertEquals("sk-test-123", settings.apiKey())
