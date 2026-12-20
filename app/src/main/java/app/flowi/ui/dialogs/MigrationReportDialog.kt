@@ -14,6 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import app.flowi.data.legacy.LEGACY_UNALLOCATED
 import app.flowi.data.legacy.MigrationReport
 import app.flowi.domain.model.Money
@@ -34,6 +36,8 @@ fun MigrationReportDialog(
     tr: Map<String, String>,
     onDismiss: () -> Unit
 ) {
+    // "old → new", pointing the reading direction
+    val arrow = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "←" else "→"
     fun m(minor: Long) = "${Money(minor).format()} $sym"
     fun name(n: String) = if (n == LEGACY_UNALLOCATED) t(tr, "unallocated") else n
 
@@ -65,13 +69,13 @@ fun MigrationReportDialog(
                     Text(t(tr, "report_changed_header"), color = kWarn, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     if (report.totalMoneyChanged) {
                         Text(
-                            "${t(tr, "report_total_money")}: ${m(report.cachedTotalMoneyMinor)} → ${m(report.incomeTotalMinor)}",
+                            "${t(tr, "report_total_money")}: ${m(report.cachedTotalMoneyMinor)} $arrow ${m(report.incomeTotalMinor)}",
                             color = th.fg, fontSize = 13.sp
                         )
                     }
                     report.changedCategories.forEach {
                         Text(
-                            "${name(it.name)}: ${m(it.cachedMinor)} → ${m(it.entriesMinor)}",
+                            "${name(it.name)}: ${m(it.cachedMinor)} $arrow ${m(it.entriesMinor)}",
                             color = th.fg, fontSize = 13.sp
                         )
                     }

@@ -59,6 +59,10 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -101,13 +105,19 @@ fun FlowiThemed(settings: AppSettings, content: @Composable (AppThemeData, Map<S
     )
     val tr = kT[settings.language] ?: kT.getValue("en")
 
+    // Arabic is laid out right to left, every other language left to right,
+    // whatever the phone's own language is.
+    val direction = if (settings.language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
+
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
             background = th.bg, surface = th.cardBg,
             primary = th.accent, onBackground = th.fg, onSurface = th.fg
         )
     ) {
-        content(th, tr)
+        CompositionLocalProvider(LocalLayoutDirection provides direction) {
+            content(th, tr)
+        }
     }
 }
 
@@ -268,11 +278,12 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
         }
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            // Screens slide toward the direction of navigation
+            // Screens slide toward the direction of navigation (mirrored in Arabic)
+            val rtlSign = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1 else 1
             AnimatedContent(
                 targetState = tab,
                 transitionSpec = {
-                    val dir = if (targetState > initialState) 1 else -1
+                    val dir = (if (targetState > initialState) 1 else -1) * rtlSign
                     (slideInHorizontally(tween(260)) { dir * it / 10 } + fadeIn(tween(260))) togetherWith
                     (slideOutHorizontally(tween(200)) { -dir * it / 10 } + fadeOut(tween(160)))
                 },
@@ -295,11 +306,16 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
 }
 
 // ── Custom nav icons (drawn, so no extra icon dependency is needed) ──────────
+// Mirrored in right-to-left layouts, like the auto-mirrored Material icons.
+
+@Composable
+private fun Modifier.mirrorInRtl(): Modifier =
+    if (LocalLayoutDirection.current == LayoutDirection.Rtl) this.graphicsLayer { scaleX = -1f } else this
 
 @Composable
 fun BarChartIcon() {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(22.dp)) {
+    Canvas(Modifier.size(22.dp).mirrorInRtl()) {
         val w  = size.width / 5
         val cr = CornerRadius(w / 2, w / 2)
         drawRoundRect(color, Offset(0f,     size.height * 0.45f), Size(w, size.height * 0.55f), cr)
@@ -311,7 +327,7 @@ fun BarChartIcon() {
 @Composable
 fun ListLinesIcon() {
     val color = LocalContentColor.current
-    Canvas(Modifier.size(22.dp)) {
+    Canvas(Modifier.size(22.dp).mirrorInRtl()) {
         val h  = size.height / 6
         val cr = CornerRadius(h / 2, h / 2)
         drawRoundRect(color, Offset(0f, size.height * 0.08f), Size(size.width,         h), cr)

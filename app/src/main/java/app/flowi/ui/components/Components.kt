@@ -3,6 +3,8 @@
 package app.flowi.ui.components
 
 import android.graphics.Paint as NativePaint
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.platform.LocalLayoutDirection
 import app.flowi.domain.budget.normalizeDate
 import app.flowi.domain.budget.parseIsoDate
 import app.flowi.domain.budget.todayIso
@@ -286,7 +288,9 @@ fun CategoryCard(
                 }
             }
 
-            // Animated progress bar (fill + color read only at draw time)
+            // Animated progress bar (fill + color read only at draw time).
+            // Fills from the start side: right to left in Arabic.
+            val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
             Box(
                 Modifier
                     .fillMaxWidth()
@@ -297,6 +301,7 @@ fun CategoryCard(
                         val w = size.width * progressState.value
                         if (w > 0f) drawRoundRect(
                             color        = barColorState.value,
+                            topLeft      = Offset(if (rtl) size.width - w else 0f, 0f),
                             size         = Size(w, size.height),
                             cornerRadius = CornerRadius(size.height / 2f)
                         )
@@ -643,6 +648,9 @@ fun SwipeRevealBox(
 ) {
     val revealPx = with(LocalDensity.current) { actionWidth.toPx() }
     val offsetX  = remember { Animatable(0f) }
+    // offsetX is in layout direction (offset{} mirrors it in RTL), drag deltas
+    // are physical: in Arabic the card is swiped to the right to open.
+    val dirSign  = if (LocalLayoutDirection.current == LayoutDirection.Rtl) -1f else 1f
     val scope    = rememberCoroutineScope()
 
     // Follow external open/close state (e.g. another card was opened)
@@ -673,7 +681,7 @@ fun SwipeRevealBox(
             Modifier
                 .offset { IntOffset(offsetX.value.roundToInt(), 0) }
                 .then(
-                    if (enabled) Modifier.pointerInput(Unit) {
+                    if (enabled) Modifier.pointerInput(dirSign) {
                         detectHorizontalDragGestures(
                             onDragEnd = {
                                 scope.launch {
@@ -694,7 +702,7 @@ fun SwipeRevealBox(
                             },
                             onHorizontalDrag = { change, dx ->
                                 change.consume()
-                                val next = (offsetX.value + dx).coerceIn(-revealPx * 1.12f, 0f)
+                                val next = (offsetX.value + dirSign * dx).coerceIn(-revealPx * 1.12f, 0f)
                                 scope.launch { offsetX.snapTo(next) }
                             }
                         )
