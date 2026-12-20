@@ -225,6 +225,55 @@ class BudgetRepository(
         }
     }.isSuccess
 
+    // ── Selective delete (Settings → Data) ──
+
+    /** Entries in an inclusive ISO date range. Null when the range is invalid. */
+    suspend fun previewRange(from: String, to: String): DeletePreview? {
+        val f = normalizeDate(from) ?: return null
+        val t = normalizeDate(to) ?: return null
+        if (f > t) return null
+        return db.withTransaction {
+            DeletePreview(
+                expenses = txns.countSumInRange(TxnType.EXPENSE.key, f, t).let { it.count to Money(it.total) },
+                incomes = txns.countSumInRange(TxnType.INCOME.key, f, t).let { it.count to Money(it.total) },
+            )
+        }
+    }
+
+    /** Deletes every entry dated [from]..[to] (inclusive). Entries with unreadable dates are kept. */
+    suspend fun deleteRange(from: String, to: String): Boolean {
+        val f = normalizeDate(from) ?: return false
+        val t = normalizeDate(to) ?: return false
+        if (f > t) return false
+        db.withTransaction { txns.deleteInRange(f, t) }
+        return true
+    }
+
+    suspend fun previewCategory(id: Long): DeletePreview = db.withTransaction {
+        DeletePreview(
+            expenses = txns.countSumInCategory(TxnType.EXPENSE.key, id).let { it.count to Money(it.total) },
+            incomes = 0 to Money.ZERO,
+        )
+    }
+
+    /**
+     * Deletes the category's expenses and, if [alsoCategory], the category
+     * itself (never the Unallocated row).
+     */
+    suspend fun deleteCategoryData(id: Long, alsoCategory: Boolean) = db.withTransaction {
+        val row = categories.byId(id) ?: return@withTransaction
+        txns.deleteInCategory(id)
+        if (alsoCategory && !row.isUnallocated) categories.deleteById(id)
+    }
+
+    suspend fun previewAll(): DeletePreview = db.withTransaction {
+        DeletePreview(
+            expenses = txns.countSum(TxnType.EXPENSE.key).let { it.count to Money(it.total) },
+            incomes = txns.countSum(TxnType.INCOME.key).let { it.count to Money(it.total) },
+            categories = categories.countActive(),
+        )
+    }
+
     /** Removes every entry and category (the Unallocated row stays). Settings are kept. */
     suspend fun deleteEverything() = db.withTransaction {
         txns.deleteAll()
@@ -243,4 +292,13 @@ class BudgetRepository(
         val sorted = active.sortedWith(compareBy { pos[it.id] ?: (orderedIds.size + active.indexOf(it)) })
         categories.updateAll(sorted.mapIndexedNotNull { i, c -> if (c.sortOrder != i) c.copy(sortOrder = i) else null })
     }
+}
+
+/** What a selective delete would remove: count and total per type. */
+data class DeletePreview(
+    val expenses: Pair<Int, Money>,
+    val incomes: Pair<Int, Money>,
+    val categories: Int = 0,
+) {
+    val isEmpty: Boolean get() = expenses.first == 0 && incomes.first == 0 && categories == 0
 }

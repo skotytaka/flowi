@@ -67,7 +67,6 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
     var keyField by remember { mutableStateOf<String?>(null) }
     val keyShown = keyField ?: apiKey
     val sym = kCurrencies[st.currency] ?: "$"
-    var showReset        by remember { mutableStateOf(false) }
     var langExpanded     by remember { mutableStateOf(false) }
     var themeExpanded    by remember { mutableStateOf(false) }
     var currExpanded     by remember { mutableStateOf(false) }
@@ -468,40 +467,11 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             }
         }
 
-        item(key = "reset") {
-            Spacer(Modifier.height(4.dp))
-            Button(
-                onClick   = { showReset = true },
-                modifier  = Modifier.fillMaxWidth().height(52.dp),
-                colors    = ButtonDefaults.buttonColors(containerColor = kBad.copy(alpha = 0.15f)),
-                shape     = RoundedCornerShape(16.dp),
-                elevation = ButtonDefaults.buttonElevation(0.dp)
-            ) {
-                Icon(Icons.Default.Delete, null, tint = kBad, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Text(t(tr,"reset"), color = kBad, fontWeight = FontWeight.SemiBold)
-            }
+        item(key = "data") {
+            DeleteDataSection(vm, st.language, sym, th, tr)
         }
     }
 
-    if (showReset) {
-        AlertDialog(
-            onDismissRequest = { showReset = false },
-            title            = { Text(t(tr,"confirm_reset_title"), color = th.fg, fontWeight = FontWeight.Bold) },
-            text             = { Text(t(tr,"confirm_reset"), color = th.fg) },
-            confirmButton    = {
-                TextButton(onClick = {
-                    vm.deleteEverything()
-                    showReset = false
-                }) { Text(t(tr,"yes"), color = kBad, fontWeight = FontWeight.Bold) }
-            },
-            dismissButton    = {
-                TextButton(onClick = { showReset = false }) { Text(t(tr,"no"), color = th.accent) }
-            },
-            containerColor   = th.cardBg,
-            shape            = RoundedCornerShape(24.dp)
-        )
-    }
 }
 
 @Composable
