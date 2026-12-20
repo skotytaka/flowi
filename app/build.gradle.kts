@@ -7,7 +7,9 @@ plugins {
 
 android {
     namespace = "app.flowi"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) { minorApiLevel = 1 }
+    }
 
     defaultConfig {
         applicationId = "app.flowi"
@@ -42,8 +44,8 @@ android {
     }
     sourceSets {
         // Exported Room schemas double as fixtures for migration tests
-        getByName("androidTest").assets.srcDir("$projectDir/schemas")
-        getByName("test").assets.srcDir("$projectDir/schemas")
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+        getByName("test").assets.directories.add("$projectDir/schemas")
     }
 }
 
@@ -81,6 +83,7 @@ dependencies {
     implementation(libs.androidx.compose.ui.graphics)
     implementation(libs.androidx.compose.ui.tooling.preview)
     implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material.icons.core)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
