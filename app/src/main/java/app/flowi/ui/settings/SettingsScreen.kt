@@ -47,6 +47,17 @@ import app.flowi.ui.theme.kThemeKeys
 import app.flowi.ui.theme.kThemes
 import app.flowi.ui.theme.otfColors
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import app.flowi.data.backup.AutoBackupFrequency
+import app.flowi.data.backup.AutoBackupPolicy
+import app.flowi.ui.theme.kWarn
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, String>) {
@@ -63,6 +74,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
     var resetDayExpanded by remember { mutableStateOf(false) }
     var backupExpanded   by remember { mutableStateOf(false) }
     var aiExpanded       by remember { mutableStateOf(false) }
+    var autoExpanded     by remember { mutableStateOf(false) }
     var aboutExpanded    by remember { mutableStateOf(false) }
 
     LazyColumn(
@@ -304,6 +316,97 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             }
             importReport?.let { r ->
                 MigrationReportDialog(r, sym, th, tr) { importReport = null }
+            }
+        }
+
+        // ── 1.0: automatic backup to a folder the user picks ──
+        item(key = "autoBackup") {
+            val ab by vm.autoBackup.collectAsState()
+            var info by remember { mutableStateOf<String?>(null) }
+            // What is being typed; the saved password is loaded once when shown
+            var pwField by remember { mutableStateOf<String?>(null) }
+            LaunchedEffect(autoExpanded) { if (autoExpanded && pwField == null) pwField = vm.autoPassword() }
+            val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+                if (uri != null) vm.setAutoFolder(uri)
+            }
+            val locale = remember(st.language) { Locale.forLanguageTag(st.language) }
+            fun time(ms: Long) = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
+                .withLocale(locale).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+
+            AccordionSection(
+                title    = t(tr, "auto_backup"),
+                subtitle = t(tr, "freq_${ab.frequency.key}") +
+                           (ab.lastSuccess?.let { " · ${time(it)}" } ?: ""),
+                expanded = autoExpanded,
+                th       = th,
+                onToggle = { autoExpanded = !autoExpanded; info = null }
+            ) {
+                Text(
+                    t(tr, "auto_backup_desc"),
+                    fontSize = 12.sp,
+                    color    = th.fg.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                SquareSegmented(
+                    options     = AutoBackupFrequency.entries.map { it.key to t(tr, "freq_${it.key}") },
+                    selectedKey = ab.frequency.key,
+                    th          = th
+                ) { vm.setAutoFrequency(AutoBackupFrequency.of(it)) }
+                Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        ab.folderName ?: t(tr, "no_folder"),
+                        color = th.fg.copy(alpha = if (ab.folderUri == null) 0.5f else 1f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.weight(1f)
+                    )
+                    TextButton(onClick = { folderPicker.launch(null) }) {
+                        Text(t(tr, "choose_folder"), color = th.accent, fontWeight = FontWeight.SemiBold)
+                    }
+                }
+                Text(t(tr, "keep_last"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
+                Spacer(Modifier.height(4.dp))
+                SquareSegmented(
+                    options     = AutoBackupPolicy.KEEP_CHOICES.map { "$it" to "$it" },
+                    selectedKey = ab.keep.toString(),
+                    th          = th
+                ) { vm.setAutoKeep(it.toInt()) }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = pwField.orEmpty(),
+                    onValueChange = { pwField = it; vm.setAutoPassword(it) },
+                    label = { Text(t(tr, "auto_backup_password")) },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+                    colors = otfColors(th),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                if (pwField.isNullOrEmpty()) {
+                    Text(t(tr, "export_plain_warning"), color = kWarn, fontSize = 11.sp, lineHeight = 15.sp,
+                         modifier = Modifier.padding(top = 4.dp))
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "${t(tr, "last_backup")}: ${ab.lastSuccess?.let { time(it) } ?: t(tr, "never")}",
+                    fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f)
+                )
+                ab.lastError?.let { (at, key) ->
+                    Text(
+                        "${t(tr, "last_error")} (${time(at)}): ${t(tr, key)}",
+                        fontSize = 12.sp, color = kBad
+                    )
+                }
+                Button(
+                    onClick   = { vm.backupNow(); info = t(tr, "backup_now_started") },
+                    enabled   = ab.frequency != AutoBackupFrequency.OFF && ab.folderUri != null,
+                    modifier  = Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
+                    colors    = ButtonDefaults.buttonColors(containerColor = th.fg.copy(alpha = 0.08f), contentColor = th.fg),
+                    shape     = RoundedCornerShape(12.dp),
+                    elevation = ButtonDefaults.buttonElevation(0.dp)
+                ) { Text(t(tr, "backup_now"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
+                info?.let { Text(it, fontSize = 12.sp, color = kGood, modifier = Modifier.padding(top = 4.dp)) }
             }
         }
 

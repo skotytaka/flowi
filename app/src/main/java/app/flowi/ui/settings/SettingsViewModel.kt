@@ -4,7 +4,13 @@ import android.net.Uri
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import android.content.Intent
+import androidx.documentfile.provider.DocumentFile
 import app.flowi.AppContainer
+import app.flowi.data.backup.AutoBackupFrequency
+import app.flowi.data.backup.AutoBackupPolicy
+import app.flowi.data.backup.AutoBackupWorker
+import app.flowi.data.db.SettingKeys
 import app.flowi.data.crypto.BackupDecryptionException
 import app.flowi.data.repository.PasswordRequiredException
 import app.flowi.data.legacy.MigrationReport
@@ -15,6 +21,8 @@ import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
@@ -49,6 +57,68 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setApiKey(key: String) { keyEdits.tryEmit(key) }
+
+    // ── Automatic backup ──
+
+    val autoBackup: StateFlow<AutoBackupUi> = c.settings.observeAll()
+        .map { m ->
+            val tree = m[SettingKeys.AUTO_BACKUP_TREE_URI]
+            AutoBackupUi(
+                frequency   = AutoBackupFrequency.of(m[SettingKeys.AUTO_BACKUP_FREQUENCY]),
+                folderUri   = tree,
+                folderName  = tree?.let { folderName(it) },
+                keep        = AutoBackupPolicy.keepFrom(m[SettingKeys.AUTO_BACKUP_KEEP]),
+                hasPassword = m[SettingKeys.AUTO_BACKUP_PASSWORD_ENC] != null,
+                lastSuccess = m[SettingKeys.AUTO_BACKUP_LAST_SUCCESS]?.toLongOrNull(),
+                lastError   = m[SettingKeys.AUTO_BACKUP_LAST_ERROR]?.let { e ->
+                    val (time, key) = e.split('|', limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+                    time.toLongOrNull()?.let { it to key }
+                },
+            )
+        }
+        .flowOn(Dispatchers.IO)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AutoBackupUi())
+
+    private fun folderName(uri: String): String? = runCatching {
+        DocumentFile.fromTreeUri(c.appContext, Uri.parse(uri))?.name
+    }.getOrNull()
+
+    fun setAutoFrequency(f: AutoBackupFrequency) = viewModelScope.launch {
+        c.settings.put(SettingKeys.AUTO_BACKUP_FREQUENCY, f.key)
+        AutoBackupWorker.sync(c.appContext, f)
+    }
+
+    fun setAutoKeep(n: Int) = viewModelScope.launch { c.settings.put(SettingKeys.AUTO_BACKUP_KEEP, n.toString()) }
+
+    /** Keeps access to the chosen folder across restarts and gives up the old one. */
+    fun setAutoFolder(uri: Uri) = viewModelScope.launch(Dispatchers.IO) {
+        val cr = c.appContext.contentResolver
+        val flags = Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+        runCatching { cr.takePersistableUriPermission(uri, flags) }
+            .onFailure { Log.e("Flowi", "Could not keep folder access", it); return@launch }
+        val old = c.settings.get(SettingKeys.AUTO_BACKUP_TREE_URI)
+        c.settings.put(SettingKeys.AUTO_BACKUP_TREE_URI, uri.toString())
+        c.settings.remove(SettingKeys.AUTO_BACKUP_LAST_ERROR)
+        if (old != null && old != uri.toString()) runCatching { cr.releasePersistableUriPermission(Uri.parse(old), flags) }
+    }
+
+    private val autoPasswordEdits = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    init {
+        viewModelScope.launch {
+            autoPasswordEdits.collectLatest { pw ->
+                delay(400)
+                withContext(NonCancellable) { c.settings.putSecret(SettingKeys.AUTO_BACKUP_PASSWORD_ENC, pw) }
+            }
+        }
+    }
+
+    /** Empty = automatic backups are plain JSON. */
+    fun setAutoPassword(pw: String) { autoPasswordEdits.tryEmit(pw) }
+
+    suspend fun autoPassword(): String = c.settings.getSecret(SettingKeys.AUTO_BACKUP_PASSWORD_ENC)
+
+    fun backupNow() = AutoBackupWorker.runNow(c.appContext)
 
     /** Writes a backup to [uri]; encrypted when [password] is not empty. */
     suspend fun export(uri: Uri, password: String): Boolean = withContext(Dispatchers.IO) {
@@ -96,3 +166,14 @@ sealed interface ImportCheck {
     data object WrongPassword : ImportCheck
     data object Unreadable : ImportCheck
 }
+
+data class AutoBackupUi(
+    val frequency: AutoBackupFrequency = AutoBackupFrequency.OFF,
+    val folderUri: String? = null,
+    val folderName: String? = null,
+    val keep: Int = AutoBackupPolicy.DEFAULT_KEEP,
+    val hasPassword: Boolean = false,
+    val lastSuccess: Long? = null,
+    /** Time and message key of the last failure, cleared by the next success. */
+    val lastError: Pair<Long, String>? = null,
+)

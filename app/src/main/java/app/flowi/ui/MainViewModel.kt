@@ -5,6 +5,9 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowi.AppContainer
+import app.flowi.data.backup.AutoBackupFrequency
+import app.flowi.data.backup.AutoBackupWorker
+import app.flowi.data.db.SettingKeys
 import app.flowi.data.legacy.MigrationReport
 import app.flowi.data.repository.BackupRepository
 import app.flowi.domain.model.AppSettings
@@ -56,6 +59,10 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             runCatching { c.settings.encryptPlainApiKey() }
                 .onFailure { Log.e("Flowi", "Could not encrypt the API key; left as it was", it) }
             _report.value = c.backup.pendingReport()
+            // keep the daily automatic-backup check scheduled (or cancelled)
+            runCatching {
+                AutoBackupWorker.sync(c.appContext, AutoBackupFrequency.of(c.settings.get(SettingKeys.AUTO_BACKUP_FREQUENCY)))
+            }.onFailure { Log.e("Flowi", "Could not schedule automatic backup", it) }
             _boot.value = Boot.Ready
         }
     }
