@@ -110,7 +110,7 @@ class SelectiveDeleteTest {
         assertEquals(listOf(true), d.categories.map { it.isUnallocated })
         assertTrue(budget.previewAll().isEmpty)
         assertEquals("uk", settings.get(SettingKeys.LANGUAGE))
-        assertEquals("Euro", settings.get(SettingKeys.CURRENCY))
+        assertEquals("EUR", settings.get(SettingKeys.CURRENCY))
         assertEquals("sk-test-123", settings.apiKey())
     }
 }

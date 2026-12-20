@@ -1,6 +1,10 @@
 package app.flowi.data.db
 
+import app.flowi.domain.currency.Currencies
+import app.flowi.domain.model.Account
+import app.flowi.domain.model.AccountGroup
 import app.flowi.domain.model.AppSettings
+import app.flowi.domain.model.Transfer
 import app.flowi.domain.model.Category
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
@@ -44,6 +48,7 @@ fun TxnEntity.toDomain() = Txn(
     date = date,
     splitGroup = splitGroup,
     seq = seq,
+    accountId = accountId,
 )
 
 fun Txn.toEntity() = TxnEntity(
@@ -56,12 +61,40 @@ fun Txn.toEntity() = TxnEntity(
     date = date,
     splitGroup = splitGroup,
     seq = seq,
+    accountId = accountId,
+)
+
+fun AccountEntity.toDomain() = Account(
+    id = id, name = name, icon = icon, color = color, currency = currency,
+    startingBalance = Money(startingBalanceMinor), includeInTotal = includeInTotal,
+    groupId = groupId, sortOrder = sortOrder, archivedAt = archivedAt,
+)
+
+fun Account.toEntity() = AccountEntity(
+    id = id, name = name, icon = icon, color = color, currency = currency,
+    startingBalanceMinor = startingBalance.minor, includeInTotal = includeInTotal,
+    groupId = groupId, sortOrder = sortOrder, archivedAt = archivedAt,
+)
+
+fun AccountGroupEntity.toDomain() = AccountGroup(id, name, sortOrder, collapsed)
+fun AccountGroup.toEntity() = AccountGroupEntity(id, name, sortOrder, collapsed)
+
+fun TransferEntity.toDomain() = Transfer(
+    id = id, fromAccountId = fromAccount, toAccountId = toAccount,
+    fromAmount = Money(fromAmountMinor), toAmount = Money(toAmountMinor),
+    rate = rate.toBigDecimalOrNull() ?: java.math.BigDecimal.ONE, date = date, note = note, seq = seq,
+)
+
+fun Transfer.toEntity() = TransferEntity(
+    id = id, fromAccount = fromAccountId, toAccount = toAccountId,
+    fromAmountMinor = fromAmount.minor, toAmountMinor = toAmount.minor,
+    rate = rate.stripTrailingZeros().toPlainString(), date = date, note = note, seq = seq,
 )
 
 fun Map<String, String>.toAppSettings() = AppSettings(
     language = this[SettingKeys.LANGUAGE] ?: "en",
     theme = this[SettingKeys.THEME] ?: "matcha",
-    currency = this[SettingKeys.CURRENCY] ?: "Dollar",
+    currency = Currencies.normalize(this[SettingKeys.CURRENCY]),
     monthResetDay = (this[SettingKeys.MONTH_RESET_DAY]?.toIntOrNull() ?: 1).coerceIn(1, 31),
     aiProvider = this[SettingKeys.AI_PROVIDER] ?: "gemini",
     hideAmounts = this[SettingKeys.HIDE_AMOUNTS] == "1",

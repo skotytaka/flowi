@@ -10,11 +10,6 @@ val kLanguageNames = linkedMapOf(
     "zh" to "中文"
 )
 
-val kCurrencies = linkedMapOf(
-    "Dollar" to "$", "Euro" to "€", "Hryvnia" to "₴", "Pound" to "£",
-    "Zloty" to "zł", "Koruna" to "Kč", "Rupiah" to "Rp"
-)
-
 // shorthand to grab a translated string, falls back to the key itself if missing
 fun t(tr: Map<String, String>, key: String, fallback: String = key) = tr[key] ?: fallback
 

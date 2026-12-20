@@ -93,7 +93,7 @@ import app.flowi.ui.settings.SettingsScreen
 import app.flowi.ui.settings.SettingsViewModel
 import app.flowi.ui.stats.StatsScreen
 import app.flowi.ui.stats.StatsViewModel
-import app.flowi.ui.strings.kCurrencies
+import app.flowi.domain.currency.Currencies
 import app.flowi.ui.strings.kT
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
@@ -170,7 +170,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     var quickIncome  by remember { mutableStateOf(false) }
     var quickExpense by remember { mutableStateOf(false) }
     var quickSplit   by remember { mutableStateOf(false) }   // v0.9.3
-    val sym = kCurrencies[settings.currency] ?: "$"
+    val sym = Currencies.symbol(settings.currency)
 
     LaunchedEffect(tab) { fabOpen = false }
 

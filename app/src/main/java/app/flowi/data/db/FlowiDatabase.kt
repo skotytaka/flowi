@@ -13,14 +13,20 @@ import androidx.room.RoomDatabase
  * Destructive migration is never enabled: losing user data is not an option.
  */
 @Database(
-    entities = [CategoryEntity::class, TxnEntity::class, SettingEntity::class],
-    version = 1,
+    entities = [
+        CategoryEntity::class, TxnEntity::class, SettingEntity::class,
+        AccountGroupEntity::class, AccountEntity::class, TransferEntity::class, FxRateEntity::class,
+    ],
+    version = 2,
     exportSchema = true
 )
 abstract class FlowiDatabase : RoomDatabase() {
     abstract fun categoryDao(): CategoryDao
     abstract fun txnDao(): TxnDao
     abstract fun settingDao(): SettingDao
+    abstract fun accountDao(): AccountDao
+    abstract fun transferDao(): TransferDao
+    abstract fun fxRateDao(): FxRateDao
 
     companion object {
         const val NAME = "flowi.db"
@@ -31,7 +37,7 @@ abstract class FlowiDatabase : RoomDatabase() {
             instance ?: synchronized(this) {
                 instance ?: Room.databaseBuilder(
                     context.applicationContext, FlowiDatabase::class.java, NAME
-                ).build().also { instance = it }
+                ).addMigrations(*Migrations.ALL).build().also { instance = it }
             }
     }
 }

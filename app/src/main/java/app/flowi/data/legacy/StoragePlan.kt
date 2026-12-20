@@ -51,10 +51,10 @@ data class StoragePlan(
             TxnEntity(
                 id = i + 1L, type = t.type, categoryId = t.categoryIndex?.let { it + 1L }, source = t.source,
                 amountMinor = t.amountMinor, description = t.description, date = t.date,
-                splitGroup = t.splitGroup, seq = t.seq,
+                splitGroup = t.splitGroup, seq = t.seq, accountId = DataSnapshot.DEFAULT_ACCOUNT_ID,
             )
         }
-        return DataSnapshot(cats, rows, settings.filterKeys { it in SettingKeys.DATA_KEYS })
+        return DataSnapshot(cats, rows, settings.filterKeys { it in SettingKeys.DATA_KEYS }).withDefaultAccount()
     }
 
     /** The API key found in the file, or "" when it has none. */

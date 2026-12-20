@@ -47,7 +47,7 @@ import app.flowi.ui.lock.LocalLockManager
 import app.flowi.ui.lock.applyHideInRecents
 import app.flowi.ui.lock.LockScreen
 import app.flowi.ui.lock.rememberLockAwareLauncher
-import app.flowi.ui.strings.kCurrencies
+import app.flowi.domain.currency.Currencies
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.kThemes
 
@@ -152,7 +152,7 @@ class MainActivity : FragmentActivity() {
                             } else {
                                 FlowiApp(s, th, tr)
                                 report?.let { r ->
-                                    MigrationReportDialog(r, kCurrencies[s.currency] ?: "$", th, tr) { main.dismissReport() }
+                                    MigrationReportDialog(r, Currencies.symbol(s.currency), th, tr) { main.dismissReport() }
                                 }
                             }
                         }

@@ -35,7 +35,7 @@ import app.flowi.ui.dialogs.BackupPasswordDialog
 import app.flowi.ui.dialogs.ConfirmDialog
 import app.flowi.ui.dialogs.ExportBackupDialog
 import app.flowi.ui.dialogs.MigrationReportDialog
-import app.flowi.ui.strings.kCurrencies
+import app.flowi.domain.currency.Currencies
 import app.flowi.ui.strings.kLanguageNames
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
@@ -64,7 +64,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
     // What is being typed; the saved (encrypted) key is shown until then
     var keyField by remember { mutableStateOf<String?>(null) }
     val keyShown = keyField ?: apiKey
-    val sym = kCurrencies[st.currency] ?: "$"
+    val sym = Currencies.symbol(st.currency)
     var langExpanded     by remember { mutableStateOf(false) }
     var themeExpanded    by remember { mutableStateOf(false) }
     var currExpanded     by remember { mutableStateOf(false) }
@@ -133,15 +133,16 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
         item(key = "currency") {
             AccordionSection(
                 title    = t(tr, "currency"),
-                subtitle = "${st.currency} (${kCurrencies[st.currency] ?: "?"})",
+                subtitle = "${st.currency} (${Currencies.symbol(st.currency)}) · ${Currencies.displayName(st.currency, st.language)}",
                 expanded = currExpanded,
                 th       = th,
                 onToggle = { currExpanded = !currExpanded }
             ) {
-                kCurrencies.forEach { (name, sym) ->
-                    SquareOptionRow(label = "$name  $sym", selected = st.currency == name, th = th) {
-                        vm.setCurrency(name)
-                    }
+                Currencies.all.forEach { cur ->
+                    SquareOptionRow(
+                        label = "${cur.code}  ${cur.symbol}  ${Currencies.displayName(cur.code, st.language)}",
+                        selected = st.currency == cur.code, th = th,
+                    ) { vm.setCurrency(cur.code) }
                 }
             }
         }

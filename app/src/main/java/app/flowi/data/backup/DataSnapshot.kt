@@ -1,18 +1,30 @@
 package app.flowi.data.backup
 
+import app.flowi.data.db.AccountEntity
+import app.flowi.data.db.AccountGroupEntity
 import app.flowi.data.db.CategoryEntity
+import app.flowi.data.db.DefaultAccount
+import app.flowi.data.db.FxRateEntity
+import app.flowi.data.db.SettingKeys
+import app.flowi.data.db.TransferEntity
 import app.flowi.data.db.TxnEntity
+import app.flowi.domain.currency.Currencies
 import app.flowi.domain.model.TxnType
 
 /**
  * All user data as database rows with their ids, plus the data settings
- * (language, theme, currency, reset day, AI provider). Never contains secrets.
- * Used by imports (0.9.x and the new backup format) and exports.
+ * (language, theme, main currency, reset day, AI provider) and the manual
+ * exchange rates. Never contains secrets or downloaded rates.
+ * Used by imports (0.9.x and every backup format) and exports.
  */
 data class DataSnapshot(
     val categories: List<CategoryEntity>,
     val txns: List<TxnEntity>,
     val settings: Map<String, String>,
+    val accounts: List<AccountEntity> = emptyList(),
+    val groups: List<AccountGroupEntity> = emptyList(),
+    val transfers: List<TransferEntity> = emptyList(),
+    val manualRates: List<FxRateEntity> = emptyList(),
 ) {
     val incomeCount: Int get() = txns.count { it.type == TxnType.INCOME.key }
     val expenseCount: Int get() = txns.count { it.type == TxnType.EXPENSE.key }
@@ -26,6 +38,34 @@ data class DataSnapshot(
             .groupBy { it.categoryId ?: 0L }
             .mapValues { (_, l) -> l.sumOf { it.amountMinor } }
 
+    /** Balance of every account in its own currency (start + in - out + transfers). */
+    fun balances(): Map<Long, Long> = accounts.associate { a ->
+        var m = a.startingBalanceMinor
+        txns.forEach { t -> if (t.accountId == a.id) m = if (t.type == TxnType.INCOME.key) Math.addExact(m, t.amountMinor) else Math.subtractExact(m, t.amountMinor) }
+        transfers.forEach { tr ->
+            if (tr.toAccount == a.id) m = Math.addExact(m, tr.toAmountMinor)
+            if (tr.fromAccount == a.id) m = Math.subtractExact(m, tr.fromAmountMinor)
+        }
+        a.id to m
+    }
+
+    /**
+     * Files made before accounts existed (0.9.x, format 2): one default
+     * account in the file's currency holds every entry, and the currency
+     * setting becomes an ISO code. Snapshots that already have accounts only
+     * get the currency setting normalized.
+     */
+    fun withDefaultAccount(): DataSnapshot {
+        val currency = Currencies.normalize(settings[SettingKeys.CURRENCY])
+        val s = settings + (SettingKeys.CURRENCY to currency)
+        if (accounts.isNotEmpty()) return copy(settings = s)
+        val account = AccountEntity(
+            id = DEFAULT_ACCOUNT_ID, name = DefaultAccount.name(settings[SettingKeys.LANGUAGE]),
+            currency = currency, includeInTotal = true, sortOrder = 0,
+        )
+        return copy(settings = s, accounts = listOf(account), txns = txns.map { it.copy(accountId = DEFAULT_ACCOUNT_ID) })
+    }
+
     /**
      * Structural checks before anything is written. Throws
      * [IllegalArgumentException] describing the first problem found.
@@ -38,6 +78,18 @@ data class DataSnapshot(
         require(txnIds.all { it > 0 } && txnIds.toSet().size == txnIds.size) { "duplicate or missing entry ids" }
         val active = categories.filter { it.archivedAt == 0L }.map { it.name }
         require(active.toSet().size == active.size) { "two active categories share a name" }
+
+        val groupIds = groups.map { it.id }
+        require(groupIds.all { it > 0 } && groupIds.toSet().size == groupIds.size) { "duplicate or missing account group ids" }
+        require(accounts.isNotEmpty()) { "no account" }
+        val accountIds = accounts.map { it.id }
+        require(accountIds.all { it > 0 } && accountIds.toSet().size == accountIds.size) { "duplicate or missing account ids" }
+        accounts.forEach { a ->
+            require(Currencies.isSupported(a.currency)) { "account ${a.id} has an unknown currency ${a.currency}" }
+            require(a.groupId == null || a.groupId in groupIds) { "account ${a.id} is in a missing group" }
+        }
+        val accountSet = accountIds.toSet()
+
         val idSet = ids.toSet()
         txns.forEach { t ->
             require(t.type == TxnType.EXPENSE.key || t.type == TxnType.INCOME.key) { "unknown entry type ${t.type}" }
@@ -46,6 +98,26 @@ data class DataSnapshot(
             } else {
                 require(t.categoryId == null) { "income ${t.id} has a category" }
             }
+            require(t.accountId in accountSet) { "entry ${t.id} has no valid account" }
         }
+
+        val transferIds = transfers.map { it.id }
+        require(transferIds.all { it > 0 } && transferIds.toSet().size == transferIds.size) { "duplicate or missing transfer ids" }
+        transfers.forEach { tr ->
+            require(tr.fromAccount in accountSet && tr.toAccount in accountSet) { "transfer ${tr.id} has no valid account" }
+            require(tr.fromAccount != tr.toAccount) { "transfer ${tr.id} goes to the same account" }
+            require(tr.fromAmountMinor > 0 && tr.toAmountMinor > 0) { "transfer ${tr.id} has no amount" }
+            require(tr.rate.toBigDecimalOrNull()?.signum() == 1) { "transfer ${tr.id} has an invalid rate" }
+        }
+        manualRates.forEach { r ->
+            require(r.isManual) { "only manual rates are kept in backups" }
+            require(Currencies.isSupported(r.base) && Currencies.isSupported(r.quote) && r.base != r.quote) { "invalid rate pair ${r.base}/${r.quote}" }
+            require(r.rate.toBigDecimalOrNull()?.signum() == 1) { "invalid rate for ${r.base}/${r.quote}" }
+        }
+    }
+
+    companion object {
+        /** Id of the account created for data from before accounts existed. */
+        const val DEFAULT_ACCOUNT_ID = 1L
     }
 }

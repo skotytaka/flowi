@@ -161,7 +161,7 @@ class LegacyImportTest {
         val st = settings.observe().first()
         assertEquals("sk-test-123", settings.apiKey())
         assertEquals("claude", st.aiProvider)
-        assertEquals("Euro", st.currency)
+        assertEquals("EUR", st.currency)
         assertEquals(15, st.monthResetDay)
     }
 

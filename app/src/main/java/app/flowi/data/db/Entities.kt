@@ -7,7 +7,8 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /**
- * Schema v1 (Flowi 1.0.0, Phase 1a).
+ * Schema v2 (Flowi 1.0.0, Phase 3): v1 plus accounts, account groups,
+ * transfers and exchange rates; every entry belongs to an account.
  *
  * Money is Long minor units (cents). Percent values are Int basis points.
  * Dates are ISO "yyyy-MM-dd" text: it sorts and compares correctly, and a
@@ -60,9 +61,15 @@ data class CategoryEntity(
             parentColumns = ["id"],
             childColumns = ["category_id"],
             onDelete = ForeignKey.RESTRICT
+        ),
+        ForeignKey(
+            entity = AccountEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["account_id"],
+            onDelete = ForeignKey.RESTRICT
         )
     ],
-    indices = [Index("category_id"), Index("date"), Index("type")]
+    indices = [Index("category_id"), Index("date"), Index("type"), Index("account_id")]
 )
 data class TxnEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0,
@@ -79,6 +86,95 @@ data class TxnEntity(
     @ColumnInfo(name = "split_group") val splitGroup: String = "",
     /** Insertion order within the same date (History shows newest first). */
     val seq: Long = 0,
+    /** The account the money came into or went out of; amounts are in its currency. */
+    @ColumnInfo(name = "account_id") val accountId: Long,
+)
+
+/** Optional group of accounts on the Budget screen ("Everyday", "Savings"). */
+@Entity(tableName = "account_group")
+data class AccountGroupEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    val collapsed: Boolean = false,
+)
+
+/**
+ * Where money is: a bank account, cash, a card. Balance = starting balance
+ * + incomes - expenses + transfers in - transfers out, in [currency].
+ * An account with entries is archived instead of deleted.
+ */
+@Entity(
+    tableName = "account",
+    foreignKeys = [
+        ForeignKey(
+            entity = AccountGroupEntity::class,
+            parentColumns = ["id"],
+            childColumns = ["group_id"],
+            onDelete = ForeignKey.SET_NULL
+        )
+    ],
+    indices = [Index("group_id")]
+)
+data class AccountEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    /** An emoji or a short icon key; empty = the default icon. */
+    val icon: String = "",
+    /** Index into the chart palette. */
+    val color: Int = 0,
+    /** ISO 4217 code. Cannot change once the account has entries. */
+    val currency: String,
+    /** Money already on the account when it was added (not income). */
+    @ColumnInfo(name = "starting_balance_minor") val startingBalanceMinor: Long = 0,
+    @ColumnInfo(name = "include_in_total") val includeInTotal: Boolean = true,
+    @ColumnInfo(name = "group_id") val groupId: Long? = null,
+    @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
+    /** 0 = active, otherwise when it was archived (epoch millis). */
+    @ColumnInfo(name = "archived_at") val archivedAt: Long = 0,
+)
+
+/**
+ * Money moved between two of the user's accounts. Not income, not spending:
+ * never part of budgets or stats. Both amounts are kept, each in its
+ * account's currency, with the rate used (decimal text, to-units per from-unit).
+ */
+@Entity(
+    tableName = "transfer",
+    foreignKeys = [
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["from_account"], onDelete = ForeignKey.RESTRICT),
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["to_account"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("from_account"), Index("to_account"), Index("date")]
+)
+data class TransferEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "from_account") val fromAccount: Long,
+    @ColumnInfo(name = "to_account") val toAccount: Long,
+    @ColumnInfo(name = "from_amount_minor") val fromAmountMinor: Long,
+    @ColumnInfo(name = "to_amount_minor") val toAmountMinor: Long,
+    /** Decimal text; "1" when both accounts have the same currency. */
+    val rate: String = "1",
+    /** ISO yyyy-MM-dd. */
+    val date: String,
+    val note: String = "",
+    val seq: Long = 0,
+)
+
+/**
+ * An exchange rate: 1 [base] = [rate] [quote], as published for [rateDate].
+ * Fetched rows are cached; a manual row ([isManual]) overrides the pair until cleared.
+ */
+@Entity(tableName = "fx_rate", primaryKeys = ["base", "quote", "rate_date", "is_manual"])
+data class FxRateEntity(
+    val base: String,
+    val quote: String,
+    /** Decimal text, never a floating-point number. */
+    val rate: String,
+    @ColumnInfo(name = "rate_date") val rateDate: String,
+    /** Epoch millis when it was fetched or entered. */
+    @ColumnInfo(name = "fetched_at") val fetchedAt: Long,
+    @ColumnInfo(name = "is_manual") val isManual: Boolean = false,
 )
 
 /** Simple key/value settings (language, theme, currency, reset day, AI, flags). */
@@ -91,6 +187,7 @@ data class SettingEntity(
 object SettingKeys {
     const val LANGUAGE = "language"
     const val THEME = "theme"
+    /** Main currency, an ISO code (names before schema v2). Totals are shown in it. */
     const val CURRENCY = "currency"
     const val MONTH_RESET_DAY = "month_reset_day"
     const val AI_PROVIDER = "ai_provider"
@@ -110,6 +207,11 @@ object SettingKeys {
     const val AUTO_BACKUP_PASSWORD_ENC = "auto_backup_password_enc"
     const val AUTO_BACKUP_LAST_SUCCESS = "auto_backup_last_success" // epoch millis
     const val AUTO_BACKUP_LAST_ERROR = "auto_backup_last_error"     // message key or text
+
+    /** Id of the account the last entry was added to (the next one defaults to it). */
+    const val LAST_ACCOUNT = "last_account"
+    /** Epoch millis of the last successful exchange-rate download. */
+    const val RATES_UPDATED = "rates_updated"
 
     /** "1" while every amount is shown as •••• (device setting; widgets read it too). */
     const val HIDE_AMOUNTS = "hide_amounts"

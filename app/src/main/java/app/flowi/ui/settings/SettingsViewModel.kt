@@ -42,7 +42,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     fun setLanguage(code: String) = viewModelScope.launch { c.settings.setLanguage(code) }
     fun setTheme(key: String) = viewModelScope.launch { c.settings.setTheme(key) }
-    fun setCurrency(name: String) = viewModelScope.launch { c.settings.setCurrency(name) }
+    fun setCurrency(code: String) = viewModelScope.launch { c.settings.setCurrency(code) }
     fun setMonthResetDay(day: Int) = viewModelScope.launch { c.settings.setMonthResetDay(day) }
     fun setAiProvider(key: String) = viewModelScope.launch { c.settings.setAiProvider(key) }
     // Typing in the key field: the latest value is encrypted and saved after a

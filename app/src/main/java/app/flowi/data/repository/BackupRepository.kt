@@ -34,16 +34,23 @@ class BackupRepository(
 ) {
     private val categories get() = db.categoryDao()
     private val txns get() = db.txnDao()
+    private val accounts get() = db.accountDao()
+    private val transfers get() = db.transferDao()
+    private val rates get() = db.fxRateDao()
 
     // ── Export ──
 
     /** All data as rows, with the data settings. */
     suspend fun snapshot(): DataSnapshot = db.withTransaction {
         val s = db.settingDao().all().associate { it.key to it.value }.filterKeys { it in SettingKeys.DATA_KEYS }
-        DataSnapshot(categories.all(), txns.all(), s)
+        DataSnapshot(
+            categories.all(), txns.all(), s,
+            accounts = accounts.all(), groups = accounts.groups(),
+            transfers = transfers.all(), manualRates = rates.manual(),
+        )
     }
 
-    /** New-format backup (version 2), without secrets. */
+    /** New-format backup (version 3), without secrets. */
     suspend fun exportJson(): String = BackupFormat.write(snapshot(), appVersion, clock.instant())
 
     /**
@@ -110,14 +117,25 @@ class BackupRepository(
      * Replace all categories, entries and data settings with [snap], verify and
      * commit. Other settings (API key, auto-backup setup) are kept.
      */
-    suspend fun replaceAll(snap: DataSnapshot) {
+    suspend fun replaceAll(input: DataSnapshot) {
+        val snap = input.withDefaultAccount()
         snap.validate()
         db.withTransaction {
+            transfers.deleteAll()
             txns.deleteAll()
             categories.deleteAll()
+            accounts.deleteAll()
+            accounts.deleteAllGroups()
+            rates.clearAllManual()
+            accounts.insertGroups(snap.groups)
+            accounts.insertAll(snap.accounts)
             categories.insertAll(snap.categories)
             txns.insertAll(snap.txns)
+            transfers.insertAll(snap.transfers)
+            rates.upsertAll(snap.manualRates)
             db.settingDao().putAll(snap.settings.filterKeys { it in SettingKeys.DATA_KEYS }.map { (k, v) -> SettingEntity(k, v) })
+            // the last-used account may not exist any more
+            db.settingDao().remove(SettingKeys.LAST_ACCOUNT)
             verify(snap)
         }
     }
@@ -134,6 +152,10 @@ class BackupRepository(
         val pct = categories.all().filter { !it.isUnallocated && it.archivedAt == 0L }.sumOf { it.valueBps ?: 0 }
         check(pct == snap.activePercentBps, "percent sum")
         check(categories.unallocated() != null, "unallocated category")
+        check(transfers.count() == snap.transfers.size, "transfer count")
+        val stored = DataSnapshot(categories.all(), txns.all(), emptyMap(), accounts.all(), accounts.groups(), transfers.all())
+        check(stored.accounts.size == snap.accounts.size, "account count")
+        check(stored.balances() == snap.balances(), "account balances")
     }
 
     // ── One-time move of the 0.9.7 SharedPreferences data ──

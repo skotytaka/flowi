@@ -1,12 +1,17 @@
 package app.flowi.data.repository
 
 import androidx.room.withTransaction
+import app.flowi.data.db.AccountEntity
 import app.flowi.data.db.CategoryEntity
+import app.flowi.data.db.DefaultAccount
+import app.flowi.data.db.SettingEntity
+import app.flowi.data.db.SettingKeys
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.db.TxnEntity
 import app.flowi.data.db.toDomain
 import app.flowi.data.db.toEntity
 import app.flowi.domain.budget.BudgetCalculator
+import app.flowi.domain.currency.Currencies
 import app.flowi.domain.budget.normalizeDate
 import app.flowi.domain.budget.todayIso
 import app.flowi.domain.model.BudgetData
@@ -38,15 +43,60 @@ class BudgetRepository(
 ) {
     private val categories get() = db.categoryDao()
     private val txns get() = db.txnDao()
+    private val accounts get() = db.accountDao()
+    private val transfers get() = db.transferDao()
+    private val settingDao get() = db.settingDao()
 
     fun observe(): Flow<BudgetData> =
-        combine(categories.observeAll(), txns.observeAll()) { c, t ->
-            BudgetData(c.map { it.toDomain() }, t.map { it.toDomain() })
+        combine(
+            categories.observeAll(), txns.observeAll(), accounts.observeAll(),
+            accounts.observeGroups(), transfers.observeAll(),
+        ) { c, t, a, g, tr ->
+            BudgetData(
+                c.map { it.toDomain() }, t.map { it.toDomain() }, a.map { it.toDomain() },
+                g.map { it.toDomain() }, tr.map { it.toDomain() },
+            )
         }
 
     suspend fun snapshot(): BudgetData = db.withTransaction {
-        BudgetData(categories.all().map { it.toDomain() }, txns.all().map { it.toDomain() })
+        BudgetData(
+            categories.all().map { it.toDomain() }, txns.all().map { it.toDomain() },
+            accounts.all().map { it.toDomain() }, accounts.groups().map { it.toDomain() },
+            transfers.all().map { it.toDomain() },
+        )
     }
+
+    /**
+     * Makes sure at least one active account exists (fresh install, or every
+     * account archived): "Main" in the app language and the main currency.
+     */
+    suspend fun ensureDefaultAccount(): Long = db.withTransaction {
+        accounts.firstActive()?.id ?: accounts.insert(
+            AccountEntity(
+                name = DefaultAccount.name(settingDao.get(SettingKeys.LANGUAGE)),
+                currency = Currencies.normalize(settingDao.get(SettingKeys.CURRENCY)),
+                sortOrder = accounts.maxSortOrder() + 1,
+            )
+        )
+    }
+
+    /**
+     * The account a new entry goes to: [requested] if it is active, otherwise
+     * the last used one, otherwise the first active account.
+     * Runs inside a transaction.
+     */
+    private suspend fun accountFor(requested: Long?): Long {
+        requested?.let { id -> accounts.byId(id)?.takeIf { it.archivedAt == 0L }?.let { return it.id } }
+        settingDao.get(SettingKeys.LAST_ACCOUNT)?.toLongOrNull()?.let { id ->
+            accounts.byId(id)?.takeIf { it.archivedAt == 0L }?.let { return it.id }
+        }
+        return ensureDefaultAccount()
+    }
+
+    /** The account the entry dialogs preselect. */
+    suspend fun lastUsedAccount(): Long = db.withTransaction { accountFor(null) }
+
+    private suspend fun rememberAccount(id: Long) = settingDao.put(SettingEntity(SettingKeys.LAST_ACCOUNT, id.toString()))
 
     /** Makes sure the Unallocated row exists (fresh install). */
     suspend fun ensureUnallocated(): Long = db.withTransaction {
@@ -63,22 +113,24 @@ class BudgetRepository(
     private fun dateOrToday(date: String) = normalizeDate(date) ?: todayIso(clock)
 
     /** Ignored (returns null) when the amount is not positive. Empty date = today. */
-    suspend fun addIncome(source: String, amount: Money, date: String): Long? {
+    suspend fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null): Long? {
         if (!amount.isPositive) return null
         return db.withTransaction {
+            val account = accountFor(accountId)
+            rememberAccount(account)
             txns.insert(
                 TxnEntity(
                     type = TxnType.INCOME.key, categoryId = null, source = source.trim().ifBlank { "N/A" },
                     amountMinor = amount.minor, description = "", date = dateOrToday(date),
-                    seq = txns.maxSeq(TxnType.INCOME.key) + 1,
+                    seq = txns.maxSeq(TxnType.INCOME.key) + 1, accountId = account,
                 )
             )
         }
     }
 
     /** Ignored (returns null) when the amount is not positive or the category does not exist. */
-    suspend fun addExpense(categoryId: Long, amount: Money, description: String, date: String): Long? =
-        addSplitExpense(listOf(categoryId to amount), description, date, splitGroup = "")?.firstOrNull()
+    suspend fun addExpense(categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null): Long? =
+        addSplitExpense(listOf(categoryId to amount), description, date, splitGroup = "", accountId = accountId)?.firstOrNull()
 
     /**
      * Several parts of one purchase, each in its own category, saved together.
@@ -89,17 +141,21 @@ class BudgetRepository(
         description: String,
         date: String,
         splitGroup: String = "s${clock.millis()}",
+        accountId: Long? = null,
     ): List<Long>? {
         if (parts.isEmpty() || parts.any { !it.second.isPositive }) return null
         val day = dateOrToday(date)
         return db.withTransaction {
             if (parts.any { categories.byId(it.first) == null }) return@withTransaction null
+            val account = accountFor(accountId)
+            rememberAccount(account)
             var seq = txns.maxSeq(TxnType.EXPENSE.key)
             parts.map { (cat, amount) ->
                 txns.insert(
                     TxnEntity(
                         type = TxnType.EXPENSE.key, categoryId = cat, amountMinor = amount.minor,
                         description = description, date = day, splitGroup = splitGroup, seq = ++seq,
+                        accountId = account,
                     )
                 )
             }
@@ -107,7 +163,9 @@ class BudgetRepository(
     }
 
     /** A blank or unreadable date keeps the old one. Ignored when the amount is not positive. */
-    suspend fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String): Boolean {
+    suspend fun updateExpense(
+        id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null,
+    ): Boolean {
         if (!amount.isPositive) return false
         return db.withTransaction {
             val old = txns.byId(id) ?: return@withTransaction false
@@ -115,14 +173,18 @@ class BudgetRepository(
             txns.update(
                 old.copy(
                     categoryId = categoryId, amountMinor = amount.minor, description = description,
-                    date = normalizeDate(date) ?: old.date,
+                    date = normalizeDate(date) ?: old.date, accountId = movedTo(old.accountId, accountId),
                 )
             )
             true
         }
     }
 
-    suspend fun updateIncome(id: Long, source: String, amount: Money, date: String): Boolean {
+    /** An edited entry may move to another active account; anything else keeps the old one. */
+    private suspend fun movedTo(old: Long, requested: Long?): Long =
+        requested?.takeIf { it != old }?.let { id -> accounts.byId(id)?.takeIf { it.archivedAt == 0L }?.id } ?: old
+
+    suspend fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null): Boolean {
         if (!amount.isPositive) return false
         return db.withTransaction {
             val old = txns.byId(id) ?: return@withTransaction false
@@ -130,7 +192,7 @@ class BudgetRepository(
             txns.update(
                 old.copy(
                     source = source.trim().ifBlank { "N/A" }, amountMinor = amount.minor,
-                    date = normalizeDate(date) ?: old.date,
+                    date = normalizeDate(date) ?: old.date, accountId = movedTo(old.accountId, accountId),
                 )
             )
             true
@@ -236,6 +298,7 @@ class BudgetRepository(
             DeletePreview(
                 expenses = txns.countSumInRange(TxnType.EXPENSE.key, f, t).let { it.count to Money(it.total) },
                 incomes = txns.countSumInRange(TxnType.INCOME.key, f, t).let { it.count to Money(it.total) },
+                transfers = transfers.countInRange(f, t),
             )
         }
     }
@@ -245,7 +308,7 @@ class BudgetRepository(
         val f = normalizeDate(from) ?: return false
         val t = normalizeDate(to) ?: return false
         if (f > t) return false
-        db.withTransaction { txns.deleteInRange(f, t) }
+        db.withTransaction { txns.deleteInRange(f, t); transfers.deleteInRange(f, t) }
         return true
     }
 
@@ -271,14 +334,25 @@ class BudgetRepository(
             expenses = txns.countSum(TxnType.EXPENSE.key).let { it.count to Money(it.total) },
             incomes = txns.countSum(TxnType.INCOME.key).let { it.count to Money(it.total) },
             categories = categories.countActive(),
+            transfers = transfers.count(),
+            accounts = accounts.all().size,
         )
     }
 
-    /** Removes every entry and category (the Unallocated row stays). Settings are kept. */
+    /**
+     * Removes every entry, transfer, category, account and account group.
+     * The Unallocated row stays and one empty default account is created.
+     * Settings (and exchange rates) are kept.
+     */
     suspend fun deleteEverything() = db.withTransaction {
+        transfers.deleteAll()
         txns.deleteAll()
         categories.deleteAllButUnallocated()
+        accounts.deleteAll()
+        accounts.deleteAllGroups()
+        settingDao.remove(SettingKeys.LAST_ACCOUNT)
         if (categories.unallocated() == null) ensureUnallocated()
+        ensureDefaultAccount()
     }
 
     /**
@@ -299,6 +373,8 @@ data class DeletePreview(
     val expenses: Pair<Int, Money>,
     val incomes: Pair<Int, Money>,
     val categories: Int = 0,
+    val transfers: Int = 0,
+    val accounts: Int = 0,
 ) {
-    val isEmpty: Boolean get() = expenses.first == 0 && incomes.first == 0 && categories == 0
+    val isEmpty: Boolean get() = expenses.first == 0 && incomes.first == 0 && categories == 0 && transfers == 0
 }

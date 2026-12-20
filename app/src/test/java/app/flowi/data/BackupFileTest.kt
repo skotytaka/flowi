@@ -56,7 +56,7 @@ class BackupFileTest {
     @Test fun `v2 json has the documented envelope`() = runBlocking {
         val o = JSONObject(backup.exportJson())
         assertEquals("flowi-backup", o.getString("format"))
-        assertEquals(2, o.getInt("version"))
+        assertEquals(3, o.getInt("version"))
         assertEquals("1.0.0-test", o.getString("app_version"))
         assertEquals("2026-12-20T12:00:00Z", o.getString("created_utc"))
         val data = o.getJSONObject("data")

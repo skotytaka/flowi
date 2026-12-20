@@ -160,3 +160,138 @@ interface SettingDao {
     @Query("DELETE FROM setting WHERE `key` = :key")
     suspend fun remove(key: String)
 }
+
+@Dao
+interface AccountDao {
+    @Query("SELECT * FROM account ORDER BY sort_order, id")
+    fun observeAll(): Flow<List<AccountEntity>>
+
+    @Query("SELECT * FROM account ORDER BY sort_order, id")
+    suspend fun all(): List<AccountEntity>
+
+    @Query("SELECT * FROM account WHERE id = :id")
+    suspend fun byId(id: Long): AccountEntity?
+
+    /** The first active account in the user's order: where entries go when none is chosen. */
+    @Query("SELECT * FROM account WHERE archived_at = 0 ORDER BY sort_order, id LIMIT 1")
+    suspend fun firstActive(): AccountEntity?
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM account")
+    suspend fun maxSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(account: AccountEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(accounts: List<AccountEntity>)
+
+    @Update
+    suspend fun update(account: AccountEntity)
+
+    @Update
+    suspend fun updateAll(accounts: List<AccountEntity>)
+
+    @Query("DELETE FROM account WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM account")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM txn WHERE account_id = :id")
+    suspend fun txnCount(id: Long): Int
+
+    @Query("SELECT COUNT(*) FROM transfer WHERE from_account = :id OR to_account = :id")
+    suspend fun transferCount(id: Long): Int
+
+    // ── Groups ──
+
+    @Query("SELECT * FROM account_group ORDER BY sort_order, id")
+    fun observeGroups(): Flow<List<AccountGroupEntity>>
+
+    @Query("SELECT * FROM account_group ORDER BY sort_order, id")
+    suspend fun groups(): List<AccountGroupEntity>
+
+    @Query("SELECT * FROM account_group WHERE id = :id")
+    suspend fun groupById(id: Long): AccountGroupEntity?
+
+    @Query("SELECT COALESCE(MAX(sort_order), -1) FROM account_group")
+    suspend fun maxGroupSortOrder(): Int
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGroup(group: AccountGroupEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertGroups(groups: List<AccountGroupEntity>)
+
+    @Update
+    suspend fun updateGroup(group: AccountGroupEntity)
+
+    @Query("DELETE FROM account_group WHERE id = :id")
+    suspend fun deleteGroup(id: Long)
+
+    @Query("DELETE FROM account_group")
+    suspend fun deleteAllGroups()
+}
+
+@Dao
+interface TransferDao {
+    @Query("SELECT * FROM transfer ORDER BY seq, id")
+    fun observeAll(): Flow<List<TransferEntity>>
+
+    @Query("SELECT * FROM transfer ORDER BY seq, id")
+    suspend fun all(): List<TransferEntity>
+
+    @Query("SELECT * FROM transfer WHERE id = :id")
+    suspend fun byId(id: Long): TransferEntity?
+
+    @Query("SELECT COALESCE(MAX(seq), -1) FROM transfer")
+    suspend fun maxSeq(): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insert(t: TransferEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertAll(t: List<TransferEntity>)
+
+    @Update
+    suspend fun update(t: TransferEntity)
+
+    @Query("DELETE FROM transfer WHERE id = :id")
+    suspend fun deleteById(id: Long)
+
+    @Query("DELETE FROM transfer")
+    suspend fun deleteAll()
+
+    @Query("SELECT COUNT(*) FROM transfer WHERE date >= :from AND date <= :to AND length(date) = 10")
+    suspend fun countInRange(from: String, to: String): Int
+
+    @Query("DELETE FROM transfer WHERE date >= :from AND date <= :to AND length(date) = 10")
+    suspend fun deleteInRange(from: String, to: String)
+
+    @Query("SELECT COUNT(*) FROM transfer")
+    suspend fun count(): Int
+}
+
+@Dao
+interface FxRateDao {
+    @Query("SELECT * FROM fx_rate ORDER BY base, quote, rate_date")
+    fun observeAll(): Flow<List<FxRateEntity>>
+
+    @Query("SELECT * FROM fx_rate ORDER BY base, quote, rate_date")
+    suspend fun all(): List<FxRateEntity>
+
+    @Upsert
+    suspend fun upsertAll(rates: List<FxRateEntity>)
+
+    @Query("SELECT * FROM fx_rate WHERE is_manual = 1")
+    suspend fun manual(): List<FxRateEntity>
+
+    @Query("DELETE FROM fx_rate WHERE is_manual = 1 AND base = :base AND quote = :quote")
+    suspend fun clearManual(base: String, quote: String)
+
+    @Query("DELETE FROM fx_rate WHERE is_manual = 1")
+    suspend fun clearAllManual()
+
+    @Query("SELECT MIN(rate_date) FROM fx_rate WHERE is_manual = 0 AND base = :base")
+    suspend fun oldestFetched(base: String): String?
+}

@@ -69,6 +69,8 @@ data class Txn(
     val date: String,
     val splitGroup: String = "",
     val seq: Long = 0,
+    /** The account; [amount] is in that account's currency. */
+    val accountId: Long = 0,
 ) {
     val isExpense: Boolean get() = type == TxnType.EXPENSE
     val isIncome: Boolean get() = type == TxnType.INCOME
@@ -78,18 +80,68 @@ data class Txn(
 data class AppSettings(
     val language: String = "en",
     val theme: String = "matcha",
-    val currency: String = "Dollar",
+    /** Main currency (ISO code): totals, budgets and stats are shown in it. */
+    val currency: String = "USD",
     val monthResetDay: Int = 1,
     val aiProvider: String = "gemini",
     /** Every amount is shown as •••• until turned off again. */
     val hideAmounts: Boolean = false,
 )
 
+/** Where money is kept. Amounts are in [currency]. */
+data class Account(
+    val id: Long,
+    val name: String,
+    val icon: String = "",
+    val color: Int = 0,
+    val currency: String,
+    val startingBalance: Money = Money.ZERO,
+    val includeInTotal: Boolean = true,
+    val groupId: Long? = null,
+    val sortOrder: Int = 0,
+    val archivedAt: Long = 0L,
+) {
+    val isArchived: Boolean get() = archivedAt != 0L
+}
+
+data class AccountGroup(val id: Long, val name: String, val sortOrder: Int = 0, val collapsed: Boolean = false)
+
+/** Money moved between two accounts; [rate] = to-units per from-unit. */
+data class Transfer(
+    val id: Long,
+    val fromAccountId: Long,
+    val toAccountId: Long,
+    val fromAmount: Money,
+    val toAmount: Money,
+    val rate: java.math.BigDecimal,
+    val date: String,
+    val note: String = "",
+    val seq: Long = 0,
+)
+
 /** Everything the budget screens need, as one consistent snapshot. */
 data class BudgetData(
     val categories: List<Category> = emptyList(),
     val txns: List<Txn> = emptyList(),
+    val accounts: List<Account> = emptyList(),
+    val groups: List<AccountGroup> = emptyList(),
+    val transfers: List<Transfer> = emptyList(),
 ) {
+    /** Active accounts in the user's order. */
+    val activeAccounts: List<Account> get() = accounts.filter { !it.isArchived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+    fun account(id: Long?): Account? = id?.let { i -> accounts.firstOrNull { it.id == i } }
+
+    /** Balance of [account] in its own currency: start + incomes - expenses + transfers in - out. */
+    fun balance(account: Account): Money {
+        var m = account.startingBalance.minor
+        txns.forEach { t -> if (t.accountId == account.id) m = if (t.isIncome) Math.addExact(m, t.amount.minor) else Math.subtractExact(m, t.amount.minor) }
+        transfers.forEach { tr ->
+            if (tr.toAccountId == account.id) m = Math.addExact(m, tr.toAmount.minor)
+            if (tr.fromAccountId == account.id) m = Math.subtractExact(m, tr.fromAmount.minor)
+        }
+        return Money(m)
+    }
+
     val unallocated: Category? get() = categories.firstOrNull { it.isUnallocated }
     /** Active categories in the user's order. */
     val active: List<Category> get() = categories.filter { it.isActive }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
