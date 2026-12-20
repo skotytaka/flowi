@@ -1,0 +1,162 @@
+# Flowi 1.0.0: implementation plan
+
+Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\Phone\budget_planner2`. Its source and Gradle files are byte-for-byte the same as `skotytaka/flowi` on GitHub. All work happens in that local folder, on the local branch `v1-dev`, with one local commit per feature. **Nothing is ever pushed.**
+
+## 0. Decisions (20 Dec 2026)
+
+1. applicationId becomes `app.flowi` now. 0.9.7 stays installed side by side as a safety net; data moves by export → import. The `jb_v3` migration code still exists and is tested, and the same code verifies every imported 0.9.7 file.
+2. Robolectric is allowed as a test-only dependency.
+3. New screens must work in all 5 existing themes. No new dark/light variants.
+4. Entries are the source of truth. Cached `spent`/`total_money` are recalculated, and a migration report lists every category and total that changed. No opening-adjustment rows.
+5. Expenses of deleted categories go to an archived category with the same name.
+6. Library versions: stable only, pinned (see Phase 1a).
+7. **minSdk 26.** No custom PBKDF2 and no desugaring: `PBKDF2WithHmacSHA256` and `java.time` are available natively.
+8. **PIN hash** = PBKDF2-SHA256(PIN, salt), then HMAC-SHA256 with a non-exportable Keystore key, so a copied hash cannot be brute-forced off the device. **Backup password**: PBKDF2-SHA256 with 600,000 iterations.
+9. **Phase 1 is split:** 1a (rename, toolchain, Room, legacy migration, tests), stop for data verification; then 1b (code split, backups, crypto, undo, selective delete, RTL).
+10. **Unallocated is a real category row** with `is_unallocated = 1`, never `category_id NULL`.
+11. **Category names are unique among non-archived categories only.**
+12. Before Phase 3 I propose what the home "total" means once accounts exist.
+
+---
+
+## 1. Current architecture (0.9.7)
+
+| File | Lines | What it does |
+|---|---|---|
+| `MainActivity.kt` | 290 | `ComponentActivity`. Loads `AppState` from SharedPreferences `jb_v3` key `data`, auto-saves the whole state as JSON with a 300 ms debounce (`snapshotFlow { state.toJson() }`). Animated theme, bottom nav with 4 tabs, quick-add FAB (income, expense, split). |
+| `Models.kt` | 464 | Data classes `Category`, `Expense`, `Income`; `AppState` (Compose snapshot state: `mutableStateMapOf`/`mutableStateListOf`); all mutations as extension functions; date helpers; the budget math (`percentBaseFor`, `computeUnallocatedFor`, `remainingFor`, `spendStatus`, `budgetMonthRange`, `filterByPeriod`). |
+| `Screens.kt` | 921 | Home (period chips, balance header, category cards with swipe edit/delete and long-press drag reorder, Unallocated card), Stats (donut and bar charts, AI button with confirmation), History (expenses or income, filter chips, edit, delete), Settings (accordion: language, theme, currency, reset day, backup, AI key, about, reset). |
+| `Components.kt` | 1001 | Shared UI: animated money counter, category card, history row, accordion, charts, swipe-reveal, drag-and-drop state, date field and calendar picker. |
+| `Dialogs.kt` | 702 | Income, category, spend, edit expense, edit income, split expense, confirm. Input parsed with `toDoubleOrNull()`. |
+| `Ai.kt` | 301 | Builds a text summary of the budget and calls Gemini, OpenAI or Anthropic with `HttpURLConnection`. Error hints. |
+| `Strings.kt` | 586 | `kLanguageNames`, `kCurrencies` (display name → symbol), `kT` map of maps, about 110 keys per language. `t(tr, key)` lookup. |
+| `Theme.kt` | 64 | `AppThemeData(bg, fg, cardBg, accent)`, 5 themes (`black` is shown as Midnight), semantic colours. |
+
+There is no ViewModel, no repository, no coroutines outside the UI, and one placeholder unit test. Dependencies are Compose, Material 3, core-ktx, lifecycle and activity only. AGP 9.0.1 (built-in Kotlin), Gradle 9.2.1, Kotlin 2.0.21, compileSdk/targetSdk 35, Java 11.
+
+## 2. Current data model
+
+Stored as one JSON object:
+
+```
+total_money: Double            // running sum of incomes (expenses never subtract)
+language, theme, currency      // currency is a display NAME: "Dollar", "Euro", "Hryvnia"...
+month_reset_day: Int (1..31)
+category_order: [String]
+ai_provider: String, ai_api_key: String   // key in plain text
+categories: { "<name>": { value: Double, mode: "percentage"|"monthly"|"annual"|"unallocated",
+                          overdraft: Bool, spent: Double, kind: "spending"|"saving" } }
+expenses: [ { category: <name>, amount: Double, description, date: "yyyy-MM-dd", split_id? } ]
+incomes:  [ { source, amount: Double, date } ]
+```
+
+Facts that matter for the migration:
+
+- Categories are keyed **by name**. Expenses point to categories by name. Renaming rewrites every expense.
+- `spent` is a **cached** total stored on the category, updated by every mutation and clamped at 0. It can drift from the real sum of expenses. Deleting a category keeps its expenses (they become orphans that point to a name that no longer exists). Re-creating a category with the same name starts at `spent = 0` while the old expenses still exist.
+- `total_money` is also cached. It should equal the sum of incomes, but an imported backup can carry any value.
+- `__unallocated__` is a pseudo-category (mode `unallocated`) created on the first expense to Unallocated. Its allocation is computed, not stored.
+- Percent values are `Double` (for example `33.5`). Money is `Double` everywhere, rounded only when displayed.
+- Old backups may lack `kind` (guessed from the name), have the retired themes `white`/`hacker`, or hand-typed dates (normalised on load).
+- The budget math for "all time" uses `total_money` and cached `spent`; for "month"/"year" it filters the lists and sums.
+
+## 3. Risks I see
+
+1. **Changing the applicationId breaks in-place upgrade.** Android treats `app.flowi` as a different app from `com.example.budget_planner`. Installing 1.0.0 will not replace 0.9.7, and the new app **cannot read** the old app's `jb_v3` SharedPreferences. The automatic "migrate jb_v3 on first launch" only works if the applicationId stays the same. With the rename, the real upgrade path is: export JSON in 0.9.7 → import in 1.0.0. See question 1.
+2. **Cached `spent` and `total_money` can disagree with the lists.** "Verify counts and totals match" needs a definition of truth. See question 4.
+3. **Double → Long cents.** Rounding each stored Double to cents with `HALF_EVEN` (via `BigDecimal(value.toString())`) is safe for amounts typed by a user. Percent values become basis points (`Int`, 33.5% → 3350). The 100% cap becomes exact integer math. Allocations then need a rounding rule: I will hand out the cents remainder so that allocations always sum exactly to the base (largest-remainder method), and test it.
+4. ~~PBKDF2 on API 24–25~~: resolved by minSdk 26.
+5. ~~`java.time` desugaring~~: resolved by minSdk 26.
+6. **Room needs KSP** (`com.google.devtools.ksp`, Google's annotation processor). With AGP 9's built-in Kotlin, KSP must be a recent 2.x version, and Kotlin may need to move from 2.0.21 to a newer 2.x. Risk of a Gradle sync fight in Phase 1; I will pin versions that work together and verify with a build.
+7. **Biometric prompt needs `FragmentActivity`.** `MainActivity` must change from `ComponentActivity` to `FragmentActivity` (androidx.fragment, official). Harmless for Compose.
+8. **RTL is not applied today.** The app language is chosen in-app, but Compose's layout direction follows the phone's locale, so Arabic on an English phone is laid out left-to-right. I will set `LocalLayoutDirection` from the app language in Phase 1 so every later screen can be checked in RTL.
+9. **"Dark and light" themes.** Each theme is a single palette today: Matcha, Sakura and Mandarin are light, Midnight and Cruel Angel are dark. See question 3.
+10. **Room migration tests need an Android runtime.** `MigrationTestHelper` runs as an instrumented test (emulator or phone) unless Robolectric is allowed for unit tests. See question 2.
+11. **Geocoder (Phase 4) goes online.** On most phones Android's `Geocoder` sends the coordinates to Google's backend. That is a system service, not our code, but it is a third network destination. I will ask before Phase 4.
+12. **AI model names age.** `gemini-2.0-flash` and `gpt-4o-mini` may be retired by the time Phase 6 lands. I will check current model ids then, and image support for receipt scans.
+13. **Frankfurter coverage.** I could not reach `api.frankfurter.dev` from my side. I will confirm in Phase 3 (from your PC) that USD, EUR, UAH, GBP, PLN, CZK and IDR are all present before relying on it.
+14. **Builds and tests run on your PC.** My cloud workspace cannot download the Android SDK. Your project has an SDK configured (`local.properties`), so I will run `gradlew assembleDebug` and `gradlew testDebugUnitTest` on your PC through a Remote Control session after each phase.
+
+## 4. Target structure
+
+```
+app.flowi
+  data/        db/ (Room: entities, DAOs, FlowiDatabase, migrations), legacy/ (0.9.7 JSON reader),
+               backup/, crypto/, prefs/ (settings), repository/ (one repository per area)
+  domain/      model/ (Money, Category, Transaction...), budget/ (allocation math, reset-day,
+               rollover, forecast), pure Kotlin, no Android imports, fully unit-tested
+  ui/          theme/, strings/ (Strings.kt), components/, budget/, stats/, history/,
+               settings/, ... each screen with its ViewModel exposing StateFlow
+  FlowiApp.kt  Application class, manual dependency wiring (no Hilt/Dagger)
+```
+
+Money type: `@JvmInline value class Money(val minor: Long)` plus the ISO currency code where it matters. Dates: `LocalDate`, stored as epoch-day `Long`.
+
+## 5. Database schema (overview)
+
+Created in Phase 1 (schema v1):
+
+- `category(id, name, mode, value_bps NULL, value_minor NULL, overdraft, kind, sort_order, is_unallocated, archived_at)`. Exactly one row has `is_unallocated = 1`. `archived_at = 0` means active; archived rows each get their own non-zero value, so the unique index on `(name, archived_at)` makes names unique among active categories only. `parent_id` arrives with subcategories in Phase 4.
+- `txn(id, type [EXPENSE|INCOME], category_id, source, amount_minor, description, date, split_group, seq)`. Every expense has a category (the Unallocated row included); incomes have none. `date` is ISO `yyyy-MM-dd` text, so a malformed date from an old file is kept instead of lost. `seq` keeps insertion order for History.
+- `setting(key, value)`. Language, theme, currency, reset day, AI provider, AI key (encrypted in 1b), migration flags.
+
+Added by later phases, each with a schema version bump, an exported schema JSON and a tested `Migration`:
+
+- Phase 3: `account`, `account_group`, `transfer`, `fx_rate`; `txn.account_id` (back-filled with the default account).
+- Phase 4: `recurring_rule`, `tag`, `txn_tag`, `quick_template`, `saved_filter`; `txn.note`, `txn.photo_path`, `txn.place`.
+- Phase 5: rollover columns on `category`, goal columns on `category`, `rollover_entry`, `debt`, `debt_payment`.
+
+I prefer adding tables when their phase arrives, rather than creating them all now, so every table exists only once its code and tests exist, and every migration is exercised for real. The full design is decided now, so nothing later needs a destructive change.
+
+## 6. Phase plans
+
+### Phase 1a: Foundation, data (done first, then stop)
+Rename to `app.flowi`, minSdk 26, toolchain (AGP 9.5.3, Gradle 9.6.0, Kotlin 2.4.21, KSP 2.3.16, Room 2.8.5, compileSdk 37, Robolectric 4.18.1), Room schema v1 with exported schema, `jb_v3` migration and 0.9.7 file import with verification and migration report, tests. During 1a the UI still uses the 0.9.7 in-memory model; a small bridge (`FlowiStorage`) loads it from Room and saves it back in one verified transaction.
+
+### Phase 1b: Foundation, structure and safety
+Items 3, 5, 6, 7, 8 below, plus RTL from the app language and moving the budget math to exact Long cents (the 1a characterisation tests are ported and must still pass).
+
+### Phase 1 item list
+1. **Package rename**: `com.example.budget_planner` → `app.flowi` for namespace, applicationId and all Kotlin packages. `rootProject.name = "flowi"`. Version 1.0.0-alpha01 during work, 1.0.0 at the end.
+2. **Room**: schema v1 above, `exportSchema = true`, schemas in `app/schemas/`. **Legacy migration** on first launch: read `jb_v3` → parse with the existing 0.9.7 rules (date normalisation, theme mapping, `kind` guess) → convert to cents → insert in one transaction → read back and verify (count of incomes, expenses, categories; sum of incomes; sum of expenses per category; percent sum) → only then clear `jb_v3`. If verification fails, keep `jb_v3`, keep using it read-only, and show an error with an "export old data" button. The same reader powers import of 0.9.7 backup files.
+3. **Split the code** into data / domain / ui as in section 4. Repositories expose `Flow`, ViewModels expose `StateFlow<UiState>`. Screens keep their current look; this is a move, not a redesign.
+4. **Unit tests** (JVM): allocation modes, 100% cap, fixed before percent, overdraft status, Unallocated, reset day (including day 29–31 in short months, Feb in leap years), split expenses, cents rounding and remainder distribution, legacy JSON parsing (real 0.9.7-shaped fixtures including old variants), verification logic, PBKDF2 vectors, AES-GCM round trip. Room migration tests as instrumented tests (or Robolectric, see question 2).
+5. **Backups**: `allowBackup="false"`, backup and data-extraction rules that exclude everything. **Auto-backup**: WorkManager periodic job, weekly or monthly, writes JSON to a folder picked with `OpenDocumentTree` (persisted URI permission), keeps the last N files, optional password encryption (AES-256-GCM, PBKDF2-SHA256 with 600,000 iterations, random salt and IV, versioned file header). The password is kept encrypted with the Keystore so scheduled backups can run. Manual export and import keep working; import detects the 0.9.7 format, the new format and the encrypted format.
+6. **API keys**: Keystore AES-GCM key (`flowi_secrets`), keys stored encrypted in `setting`. Existing plain key migrated and wiped. Keys are never written to backups (0.9.7 backups did include them: on import we still read them, encrypt them, and store them).
+7. **Undo delete**: delete happens at once; a snackbar with Undo for 5 s re-inserts the same rows (same ids). Covers transactions, incomes and categories (accounts in Phase 3).
+8. **Selective delete**: Settings → Data: by period (date range), by category, or everything. Confirmation lists what will go ("23 expenses, 4 incomes, total 1 234,56 €").
+9. Also in Phase 1: RTL from app language (risk 8), core library desugaring, README and version.
+
+### Phase 2: Security and privacy
+App lock with a `LockManager` observing `ProcessLifecycleOwner`. Background timestamp from `SystemClock.elapsedRealtime()`; lock if elapsed > grace (Immediately / 1 min default / 5 min). Cold start always locks (state is in memory only). A `pauseLock()`/`resumeLock()` pair wraps every `ActivityResultLauncher` we start (SAF, camera, share, speech, biometric) so external screens never trigger a lock. PIN: 4–6 digits, PBKDF2-SHA256 hash with salt, then HMAC-SHA256 with a Keystore key; attempts counter and lockout times (30 s, 1 min, 5 min, 15 min...) stored with `elapsedRealtime` plus boot count so rebooting does not reset the delay. Biometrics: `BiometricPrompt` with `BIOMETRIC_STRONG` and a Keystore key that requires authentication and is invalidated when biometrics change; on `KeyPermanentlyInvalidatedException` fall back to PIN and tell the user. Forgot PIN: explain, suggest export, type a confirm word, then wipe database, prefs, files and keys. Hide in recents: `setRecentsScreenshotEnabled(false)` on API 33+, `FLAG_SECURE` below with an explanation. Hide amounts: a single `AmountMasker` used by every money text.
+
+### Phase 3: Accounts and multiple currencies
+Account and group tables, migration creating "Main" account in the current currency and back-filling every transaction. Currency moves from display name to ISO code (Dollar→USD, Euro→EUR, Hryvnia→UAH, Pound→GBP, Zloty→PLN, Koruna→CZK, Rupiah→IDR); a currency table in code with code, symbol and minor digits (from `java.util.Currency`), so adding one is one line. Transfers are their own table, excluded from budgets and stats, storing both amounts and the rate. Frankfurter: one fetch per day (WorkManager, network constraint), cached in `fx_rate` with the date, manual override per pair, "rates updated: date" in Settings. Converter screen. All totals, category budgets, stats and the AI summary go through one `toMain(money, date)` function.
+
+### Phase 4: Everyday tracking
+Recurring rules (daily, weekly, monthly on day N with short-month clamping, yearly, every N units; end date or count). A daily WorkManager job plus a boot receiver generate due occurrences idempotently using a unique `(rule_id, occurrence_date)` key, so catch-up never duplicates. Auto-add or "awaiting confirmation" inbox. Notifications with one channel per type; `POST_NOTIFICATIONS` requested only when the first one is turned on. Tags (many-to-many), subcategories (one level, rules stay on the parent), search (SQLite `LIKE` on description and note; FTS only if needed) and filters with saved filters, quick-add favourites with reorder, notes and photos (`TakePicture` into app-private `FileProvider` URI, `PickVisualMedia`, no `CAMERA` permission), "Full backup (.zip)" with photos, place on demand with `ACCESS_COARSE_LOCATION`, one `LocationManager` fix, `Geocoder` or typed text.
+
+### Phase 5: Planning
+Rollover per category (carry over, move to a savings category, reset; optional negative carry), computed at each reset-day boundary and stored as `rollover_entry` rows so history is reproducible. Safe to spend per day = remaining ÷ days left to the next reset day (including today). Savings goals with target, deadline, progress and "per month needed". Debts and loans with partial repayments, optional account link and reminder, owed/owe totals in the main currency. Month forecast = spent so far + (average daily spend × days left) + upcoming recurring payments, per category and overall.
+
+### Phase 6: Insights and AI
+Natural-language entry (text and `SpeechRecognizer`, on-device on API 31+ when available) → provider via `Ai.kt` with only category, account, currency and tag names, today and main currency → strict JSON schema, validated → review screen, never auto-saved. First-use consent screen naming the provider and data. Local fallback parser (amount, category name match, today/yesterday). Receipt scan: downscale to about 1600 px, re-encode as JPEG (drops EXIF), send only to providers that accept images, draft (possibly split) transactions, delete the temp image unless attached. Month-vs-month comparison and a 6-month trend respecting the reset day. Offline insights: biggest categories, unusual expenses (amount > median + 3 × MAD for that category, with a minimum history), longest no-spend streak, recurring payments whose amount went up.
+
+### Phase 7: Convenience and polish
+CSV export (period, columns, unencrypted warning) and a general importer (column mapping, date format, decimal separator, debit/credit columns, preview, duplicate detection by date + amount + description, text → category mapping). **Bank presets: I will stop and ask you for sample exports from Tatra banka, Slovenská sporiteľňa and VÚB first.** Glance widgets (balance, safe-to-spend, goal, category, quick-add) following theme and hide-amounts. Quick Settings tile (unlock first if locked). Home layout editor (show, hide, reorder blocks). Slovak with proper plural forms: I will add a small `plural(key, n)` helper with CLDR-style rules per language (Ukrainian, Arabic and Slovak all need more than two forms), and locale-aware number and date formatting everywhere. Onboarding. Accessibility pass (content descriptions, 48 dp targets, TalkBack money reading such as "12 euros 50 cents").
+
+## 7. How each phase ends
+1. `gradlew assembleDebug` and `gradlew testDebugUnitTest` on your PC (and `connectedDebugAndroidTest` when a phone or emulator is connected, for Room migrations).
+2. No new warnings from my changes.
+3. README and version updated.
+4. A short report: what changed, files touched, manual test checklist. Local commits on `v1-dev`, one per feature. **Never pushed.**
+5. I wait for your go-ahead.
+
+## 8. Questions before Phase 1 (answered, see section 0)
+
+1. **applicationId rename.** Moving to `app.flowi` means 0.9.7 users (you) must move data with export → import; the automatic `jb_v3` migration would only ever run for someone who still had the old applicationId. Options: (a) rename now and rely on export/import, keeping the `jb_v3` reader for importing files; (b) keep `com.example.budget_planner` for now so the in-place migration works on your phone, and rename only right before Play release. **I recommend (a)**, since the app is not on Play yet and 0.9.7 already has export.
+2. **Robolectric for tests?** It is a third-party (Google-maintained) test-only library. It lets Room migration tests run with `gradlew test` and no phone. Without it, those tests are instrumented and need a phone or emulator. **I recommend allowing it as a test-only dependency**; nothing ships in the app.
+3. **"Dark and light"** in rule 7: do you want a light and a dark variant of every theme (a new feature), or that new screens work in every existing theme (3 light, 2 dark)? **I recommend the second** for this release.
+4. **Source of truth for totals.** If a 0.9.7 file has a cached `spent` or `total_money` that differs from the sum of its entries (for example after deleting and re-creating a category), which wins? **I recommend the entries**, with the migration report listing any category whose number changed and by how much. The alternative is an "opening adjustment" row that keeps the old number exactly.
+5. **Deleted categories with old expenses.** 0.9.7 keeps those expenses under a name that no longer exists. I plan to import them under an archived category of that name (hidden from the budget, visible in history and stats). OK?
+6. **Kotlin and toolchain upgrades.** Room + KSP will probably require a newer Kotlin and newer AndroidX versions than the current ones. OK to update `libs.versions.toml` as needed?
