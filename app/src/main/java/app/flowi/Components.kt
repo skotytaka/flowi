@@ -865,7 +865,7 @@ fun CalendarPickerDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit
 ) {
-    val locale = remember(langCode) { Locale(langCode) }
+    val locale = remember(langCode) { Locale.forLanguageTag(langCode) }
     var selected by remember { mutableStateOf(normalizeDate(initial) ?: todayStr()) }
     var shownMonth by remember {
         mutableStateOf(

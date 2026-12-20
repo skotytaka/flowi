@@ -28,7 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.KeyboardArrowRight
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -945,7 +945,7 @@ fun AboutContent(th: AppThemeData, tr: Map<String, String>, logoRes: Int) {
         ) {
             Text(t(tr, "open_source"), color = th.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Icon(
-                Icons.Default.KeyboardArrowRight, null,
+                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
                 tint = th.accent, modifier = Modifier.size(20.dp)
             )
         }
