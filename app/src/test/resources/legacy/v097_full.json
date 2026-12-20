@@ -1,0 +1,33 @@
+{
+  "total_money": 2500.0,
+  "language": "uk",
+  "theme": "sakura",
+  "currency": "Euro",
+  "month_reset_day": 15,
+  "category_order": ["Rent", "Food", "Fun", "Emergency fund"],
+  "ai_provider": "claude",
+  "ai_api_key": "sk-test-123",
+  "categories": {
+    "Rent":           {"value": 800.0, "mode": "monthly", "overdraft": false, "spent": 800.0, "kind": "spending"},
+    "Food":           {"value": 50.0,  "mode": "percentage", "overdraft": true, "spent": 150.0, "kind": "spending"},
+    "Fun":            {"value": 33.5,  "mode": "percentage", "overdraft": false, "spent": 20.1},
+    "Emergency fund": {"value": 16.5,  "mode": "percentage", "overdraft": false, "spent": 100.0},
+    "Insurance":      {"value": 240.0, "mode": "annual", "overdraft": false, "spent": 0.0, "kind": "spending"},
+    "__unallocated__":{"value": 0.0,   "mode": "unallocated", "overdraft": false, "spent": 5.0}
+  },
+  "expenses": [
+    {"category": "Rent", "amount": 800.0, "description": "December", "date": "2026-12-01"},
+    {"category": "Food", "amount": 23.45, "description": "Groceries", "date": "2026-12-02"},
+    {"category": "Food", "amount": 60.0, "description": "Dinner", "date": "2026-12-03", "split_id": "s1"},
+    {"category": "Fun", "amount": 20.1, "description": "Dinner", "date": "2026-12-03", "split_id": "s1"},
+    {"category": "Emergency fund", "amount": 100.0, "description": "", "date": "2026-12-04"},
+    {"category": "Old hobby", "amount": 15.0, "description": "Paint", "date": "2026-11-20"},
+    {"category": "__unallocated__", "amount": 5.0, "description": "Coffee", "date": "2026-12-05"},
+    {"category": "Food", "amount": 40.0, "description": "Market", "date": "03.12.2026"}
+  ],
+  "incomes": [
+    {"source": "Salary", "amount": 2000.0, "date": "2026-12-01"},
+    {"source": "Gift", "amount": 499.995, "date": "2026-7-3"},
+    {"source": "Refund", "amount": 0.1, "date": "someday"}
+  ]
+}

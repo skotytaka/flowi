@@ -415,8 +415,8 @@ fun Double.money(): String {
 // Returns the current "budget month" window [start, end) as yyyy-MM-dd strings.
 // The budget month begins on `resetDay` of each calendar month (clamped for
 // short months, e.g. day 31 in February becomes Feb 28/29).
-fun budgetMonthRange(resetDay: Int): Pair<String, String> {
-    val start = Calendar.getInstance()
+fun budgetMonthRange(resetDay: Int, now: Calendar = Calendar.getInstance()): Pair<String, String> {
+    val start = now.clone() as Calendar
     val today = start.get(Calendar.DAY_OF_MONTH)
     val clampedNow = resetDay.coerceAtMost(start.getActualMaximum(Calendar.DAY_OF_MONTH))
     if (today >= clampedNow) {
@@ -432,13 +432,16 @@ fun budgetMonthRange(resetDay: Int): Pair<String, String> {
     return kDateFmt.format(start.time) to kDateFmt.format(end.time)
 }
 
-fun filterByPeriod(date: String, period: String, monthResetDay: Int = 1): Boolean = when (period) {
+fun filterByPeriod(
+    date: String, period: String, monthResetDay: Int = 1,
+    now: Calendar = Calendar.getInstance()
+): Boolean = when (period) {
     "month" -> {
         // yyyy-MM-dd strings compare correctly as plain strings
-        val (s, e) = budgetMonthRange(monthResetDay.coerceIn(1, 31))
+        val (s, e) = budgetMonthRange(monthResetDay.coerceIn(1, 31), now)
         date >= s && date < e
     }
-    "year"  -> date.startsWith(Calendar.getInstance().get(Calendar.YEAR).toString())
+    "year"  -> date.startsWith(now.get(Calendar.YEAR).toString())
     else    -> true
 }
 
