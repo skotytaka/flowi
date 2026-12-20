@@ -51,7 +51,7 @@ data class Category(
     companion object {
         fun fromJsonObject(name: String, json: JSONObject) = Category(
             name      = name,
-            value     = json.optDouble("value", 0.0),
+            value     = json.strictDouble("value"),
             mode      = json.optString("mode", "percentage"),
             overdraft = json.optBoolean("overdraft", false),
             spent     = json.optDouble("spent", 0.0),
@@ -60,6 +60,17 @@ data class Category(
             kind      = json.optString("kind", "").ifBlank { guessKind(name) }
         )
     }
+}
+
+/**
+ * Number under [key], or 0.0 when the key is absent. A value that is present but
+ * unreadable is an error: turning it into 0.00 would silently lose an amount.
+ */
+private fun JSONObject.strictDouble(key: String): Double {
+    if (!has(key)) return 0.0
+    val v = optDouble(key, Double.NaN)
+    require(v.isFinite()) { "Unreadable number in \"$key\": ${opt(key)}" }
+    return v
 }
 
 // Name fragments (all app languages) that mark a category as savings-like.
@@ -89,7 +100,7 @@ data class Expense(
     companion object {
         fun fromJsonObject(json: JSONObject) = Expense(
             category    = json.optString("category", ""),
-            amount      = json.optDouble("amount", 0.0),
+            amount      = json.strictDouble("amount"),
             description = json.optString("description", ""),
             date        = json.optString("date", ""),
             splitId     = json.optString("split_id", "")
@@ -108,7 +119,7 @@ data class Income(
     companion object {
         fun fromJsonObject(json: JSONObject) = Income(
             source = json.optString("source", "N/A"),
-            amount = json.optDouble("amount", 0.0),
+            amount = json.strictDouble("amount"),
             date   = json.optString("date", "")
         )
     }
