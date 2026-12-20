@@ -2,6 +2,11 @@
 
 package app.flowi.ui.budget
 
+import app.flowi.ui.components.shown
+import app.flowi.ui.components.HideAmountsButton
+import app.flowi.ui.components.LocalHideAmounts
+import androidx.compose.ui.Alignment
+import app.flowi.ui.components.shownWhole
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.*
@@ -135,20 +140,27 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        t(tr,"total_money"),
+                        color = th.bg.copy(alpha = 0.75f),
+                        fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                        modifier = Modifier.weight(1f)
+                    )
+                    val hidden = LocalHideAmounts.current
+                    HideAmountsButton(hidden, th.bg.copy(alpha = 0.85f), t(tr, if (hidden) "show_amounts" else "hide_amounts")) {
+                        vm.setHideAmounts(!hidden)
+                    }
+                }
                 Text(
-                    t(tr,"total_money"),
-                    color = th.bg.copy(alpha = 0.75f),
-                    fontSize = 12.sp, fontWeight = FontWeight.Medium
-                )
-                Text(
-                    "${shownTotal.format()} $sym",
+                    "${shownTotal.shown(sym)}",
                     color = th.bg, fontSize = 30.sp,
                     fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp
                 )
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    StatMini("↑ ${pIncSum.format()} $sym", t(tr,"income_lbl"), th.bg)
-                    StatMini("↓ ${pExpSum.format()} $sym", t(tr,"expenses_lbl"), th.bg)
-                    StatMini("= ${(pIncSum - pExpSum).format()} $sym", t(tr,"balance_lbl"), th.bg)
+                    StatMini("↑ ${pIncSum.shown(sym)}", t(tr,"income_lbl"), th.bg)
+                    StatMini("↓ ${pExpSum.shown(sym)}", t(tr,"expenses_lbl"), th.bg)
+                    StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg)
                 }
             }
         }
@@ -185,8 +197,8 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             val cat  = line.category
             val modeStrRaw = when (cat.mode) {
                 CategoryMode.PERCENTAGE -> "${Percent.formatWhole(cat.valueBps)}%"
-                CategoryMode.MONTHLY    -> "${cat.fixedAmount.formatWhole()}$sym${t(tr,"per_month")}"
-                CategoryMode.ANNUAL     -> "${cat.fixedAmount.formatWhole()}$sym${t(tr,"per_year")}"
+                CategoryMode.MONTHLY    -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_month")}"
+                CategoryMode.ANNUAL     -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_year")}"
                 else                    -> ""
             }
             // v0.9.2: savings/fund categories get a small money-bag marker

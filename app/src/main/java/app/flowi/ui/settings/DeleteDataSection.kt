@@ -2,6 +2,7 @@
 
 package app.flowi.ui.settings
 
+import app.flowi.ui.components.shown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -154,12 +155,12 @@ fun DeleteDataSection(
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         t(tr, "del_summary_expenses").replace("{n}", "${p.expenses.first}")
-                            .replace("{sum}", "${p.expenses.second.format()} $sym"),
+                            .replace("{sum}", "${p.expenses.second.shown(sym)}"),
                         color = th.fg, fontSize = 14.sp
                     )
                     if (scope != "category") Text(
                         t(tr, "del_summary_incomes").replace("{n}", "${p.incomes.first}")
-                            .replace("{sum}", "${p.incomes.second.format()} $sym"),
+                            .replace("{sum}", "${p.incomes.second.shown(sym)}"),
                         color = th.fg, fontSize = 14.sp
                     )
                     if (scope == "all") Text(

@@ -2,6 +2,7 @@
 
 package app.flowi.ui.stats
 
+import app.flowi.ui.components.shown
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -122,7 +123,7 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                         AnimatedDonutChart(
                             entries     = catSums,
                             centerLabel = t(tr,"expenses_lbl"),
-                            centerValue = "${total.format()} $sym",
+                            centerValue = "${total.shown(sym)}",
                             th          = th
                         )
                         Column(Modifier.fillMaxWidth()) {
@@ -130,7 +131,7 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                                 LegendRow(
                                     color = kChartColors[i % kChartColors.size],
                                     label = cat,
-                                    value = "${amt.format()} $sym",
+                                    value = "${amt.shown(sym)}",
                                     share = "${if (total.isPositive) amt.minor * 100 / total.minor else 0}%",
                                     th    = th
                                 )

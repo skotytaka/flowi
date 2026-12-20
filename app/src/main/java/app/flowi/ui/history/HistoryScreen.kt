@@ -2,6 +2,7 @@
 
 package app.flowi.ui.history
 
+import app.flowi.ui.components.shown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -112,7 +113,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             // v0.9.3: parts of a split expense are marked with ⇄
                             subtitle    = (if (exp.splitGroup.isNotBlank()) "⇄ " else "") +
                                           "${exp.description.ifBlank { "—" }} · ${exp.date}",
-                            amountText  = "−${exp.amount.format()} $sym",
+                            amountText  = "−${exp.amount.shown(sym)}",
                             amountColor = kBad,
                             th          = th,
                             onEdit      = { editExp = exp },
@@ -125,7 +126,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                         HistoryRow(
                             title       = inc.source,
                             subtitle    = inc.date,
-                            amountText  = "+${inc.amount.format()} $sym",
+                            amountText  = "+${inc.amount.shown(sym)}",
                             amountColor = kGood,
                             th          = th,
                             onEdit      = { editInc = inc },

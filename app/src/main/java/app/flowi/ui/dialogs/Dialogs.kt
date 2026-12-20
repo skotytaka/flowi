@@ -2,6 +2,7 @@
 
 package app.flowi.ui.dialogs
 
+import app.flowi.ui.components.shown
 import androidx.compose.foundation.background
 import app.flowi.domain.budget.BudgetCalculator
 import app.flowi.domain.budget.BudgetPeriod
@@ -326,7 +327,7 @@ fun SpendDialog(
                         .padding(horizontal = 10.dp, vertical = 5.dp)
                 ) {
                     Text(
-                        "${t(tr,"remaining")}: ${remaining.format()} $sym",
+                        "${t(tr,"remaining")}: ${remaining.shown(sym)}",
                         fontSize = 12.sp,
                         color    = spendStatusColor(status, th),
                         fontWeight = FontWeight.Medium
@@ -444,7 +445,7 @@ fun EditExpenseDialog(
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
                 )
                 Text(
-                    "${t(tr,"remaining")}: ${remaining.format()} $sym",
+                    "${t(tr,"remaining")}: ${remaining.shown(sym)}",
                     fontSize = 11.sp,
                     color = if (status == 0) th.fg.copy(alpha = 0.45f) else spendStatusColor(status, th)
                 )
@@ -651,7 +652,7 @@ fun SplitExpenseDialog(
                             }
                         }
                         Text(
-                            "${t(tr,"remaining")}: ${(remainingByCat[part.first] ?: Money.ZERO).format()} $sym",
+                            "${t(tr,"remaining")}: ${(remainingByCat[part.first] ?: Money.ZERO).shown(sym)}",
                             fontSize = 10.sp,
                             color = if ((statusByCat[part.first] ?: 0) == 0) th.fg.copy(alpha = 0.45f)
                                     else spendStatusColor(statusByCat[part.first] ?: 0, th),

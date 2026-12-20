@@ -277,7 +277,7 @@ fun CategoryCard(
                         overflow   = TextOverflow.Ellipsis
                     )
                     Text(
-                        "[$modeStr] · ${t(tr,"allocated")}: ${alloc.format()} $sym",
+                        "[$modeStr] · ${t(tr,"allocated")}: ${alloc.shown(sym)}",
                         fontSize = 11.sp,
                         color    = th.fg.copy(alpha = 0.45f)
                     )
@@ -310,12 +310,12 @@ fun CategoryCard(
 
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(
-                    "${t(tr,"spent")}: ${spent.format()} $sym",
+                    "${t(tr,"spent")}: ${spent.shown(sym)}",
                     fontSize = 12.sp,
                     color    = th.fg.copy(alpha = 0.5f)
                 )
                 Text(
-                    "${t(tr,"remaining")}: ${rem.format()} $sym",
+                    "${t(tr,"remaining")}: ${rem.shown(sym)}",
                     fontSize   = 13.sp,
                     fontWeight = FontWeight.SemiBold,
                     color      = stateColor

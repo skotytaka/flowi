@@ -1,5 +1,7 @@
 package app.flowi.ui.dialogs
 
+import app.flowi.ui.components.AmountMasker
+import app.flowi.ui.components.LocalHideAmounts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.heightIn
@@ -38,7 +40,8 @@ fun MigrationReportDialog(
 ) {
     // "old → new", pointing the reading direction
     val arrow = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "←" else "→"
-    fun m(minor: Long) = "${Money(minor).format()} $sym"
+    val hide = LocalHideAmounts.current
+    fun m(minor: Long) = AmountMasker.text(Money(minor), sym, hide)
     fun name(n: String) = if (n == LEGACY_UNALLOCATED) t(tr, "unallocated") else n
 
     AlertDialog(

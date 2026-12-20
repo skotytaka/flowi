@@ -49,6 +49,11 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     private val period = MutableStateFlow(BudgetPeriod.ALL)
 
+    /** The eye on the Budget screen: hide or show every amount in the app. */
+    fun setHideAmounts(hide: Boolean) {
+        viewModelScope.launch { c.settings.setHideAmounts(hide) }
+    }
+
     val home: StateFlow<HomeUiState> = combine(data, settings, period) { d, s, p ->
         val summary = BudgetCalculator.summarize(d, PeriodFilter(p, s.monthResetDay, c.clock))
         val total = if (p == BudgetPeriod.ALL) summary.income

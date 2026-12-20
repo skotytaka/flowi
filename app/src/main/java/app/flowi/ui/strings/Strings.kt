@@ -237,6 +237,8 @@ val kT = mapOf(
         "hide_recents"             to "Hide content in recent apps",
         "hide_recents_note"        to "The recent-apps screen shows a blank preview instead of your numbers. On by default when the lock is on.",
         "hide_recents_note_old"    to "The recent-apps screen shows a blank preview instead of your numbers. On this Android version this also blocks screenshots and screen recording of Flowi. On by default when the lock is on.",
+        "hide_amounts"             to "Hide amounts",
+        "show_amounts"             to "Show amounts",
     ),
     "uk" to mapOf(
         "report_title"             to "Дані імпортовано",
@@ -456,6 +458,8 @@ val kT = mapOf(
         "hide_recents"             to "Приховувати вміст у недавніх застосунках",
         "hide_recents_note"        to "Екран недавніх застосунків показує порожній ескіз замість ваших чисел. Типово увімкнено, коли увімкнено блокування.",
         "hide_recents_note_old"    to "Екран недавніх застосунків показує порожній ескіз замість ваших чисел. На цій версії Android це також блокує знімки та запис екрана у Flowi. Типово увімкнено, коли увімкнено блокування.",
+        "hide_amounts"             to "Приховати суми",
+        "show_amounts"             to "Показати суми",
     ),
     "de" to mapOf(
         "report_title"             to "Daten importiert",
@@ -675,6 +679,8 @@ val kT = mapOf(
         "hide_recents"             to "Inhalt in „Zuletzt verwendet“ ausblenden",
         "hide_recents_note"        to "Die Übersicht der zuletzt verwendeten Apps zeigt eine leere Vorschau statt Ihrer Zahlen. Standardmäßig an, wenn die Sperre an ist.",
         "hide_recents_note_old"    to "Die Übersicht der zuletzt verwendeten Apps zeigt eine leere Vorschau statt Ihrer Zahlen. Auf dieser Android-Version blockiert das auch Screenshots und Bildschirmaufnahmen von Flowi. Standardmäßig an, wenn die Sperre an ist.",
+        "hide_amounts"             to "Beträge ausblenden",
+        "show_amounts"             to "Beträge anzeigen",
     ),
     "ar" to mapOf(
         "report_title"             to "تم استيراد البيانات",
@@ -894,6 +900,8 @@ val kT = mapOf(
         "hide_recents"             to "إخفاء المحتوى في التطبيقات الأخيرة",
         "hide_recents_note"        to "تعرض شاشة التطبيقات الأخيرة معاينة فارغة بدل أرقامك. مفعّل افتراضيًا عند تفعيل القفل.",
         "hide_recents_note_old"    to "تعرض شاشة التطبيقات الأخيرة معاينة فارغة بدل أرقامك. في هذا الإصدار من Android يمنع ذلك أيضًا لقطات الشاشة وتسجيلها في Flowi. مفعّل افتراضيًا عند تفعيل القفل.",
+        "hide_amounts"             to "إخفاء المبالغ",
+        "show_amounts"             to "إظهار المبالغ",
     ),
     "zh" to mapOf(
         "report_title"             to "数据已导入",
@@ -1113,5 +1121,7 @@ val kT = mapOf(
         "hide_recents"             to "在最近任务中隐藏内容",
         "hide_recents_note"        to "最近任务界面会显示空白预览，而不是你的数字。开启应用锁时默认开启。",
         "hide_recents_note_old"    to "最近任务界面会显示空白预览，而不是你的数字。在此 Android 版本上，这也会阻止对 Flowi 截屏和录屏。开启应用锁时默认开启。",
+        "hide_amounts"             to "隐藏金额",
+        "show_amounts"             to "显示金额",
     )
 )

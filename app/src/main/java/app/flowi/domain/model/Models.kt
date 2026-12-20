@@ -81,6 +81,8 @@ data class AppSettings(
     val currency: String = "Dollar",
     val monthResetDay: Int = 1,
     val aiProvider: String = "gemini",
+    /** Every amount is shown as •••• until turned off again. */
+    val hideAmounts: Boolean = false,
 )
 
 /** Everything the budget screens need, as one consistent snapshot. */

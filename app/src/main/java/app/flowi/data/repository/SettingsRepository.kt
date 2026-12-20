@@ -37,6 +37,7 @@ class SettingsRepository(private val db: FlowiDatabase, private val secrets: Sec
     suspend fun setCurrency(name: String) = put(SettingKeys.CURRENCY, name)
     suspend fun setMonthResetDay(day: Int) = put(SettingKeys.MONTH_RESET_DAY, day.coerceIn(1, 31).toString())
     suspend fun setAiProvider(key: String) = put(SettingKeys.AI_PROVIDER, key)
+    suspend fun setHideAmounts(hide: Boolean) = put(SettingKeys.HIDE_AMOUNTS, if (hide) "1" else "0")
 
     // ── Secrets ──
 

@@ -111,6 +111,9 @@ object SettingKeys {
     const val AUTO_BACKUP_LAST_SUCCESS = "auto_backup_last_success" // epoch millis
     const val AUTO_BACKUP_LAST_ERROR = "auto_backup_last_error"     // message key or text
 
+    /** "1" while every amount is shown as •••• (device setting; widgets read it too). */
+    const val HIDE_AMOUNTS = "hide_amounts"
+
     /** Settings that belong to the user's data and travel in backups. */
     val DATA_KEYS = listOf(LANGUAGE, THEME, CURRENCY, MONTH_RESET_DAY, AI_PROVIDER)
 }
