@@ -47,9 +47,7 @@ import app.flowi.ui.theme.kThemeKeys
 import app.flowi.ui.theme.kThemes
 import app.flowi.ui.theme.otfColors
 import kotlinx.coroutines.launch
-import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
+import app.flowi.ui.dialogs.PasswordField
 import app.flowi.data.backup.AutoBackupFrequency
 import app.flowi.data.backup.AutoBackupPolicy
 import app.flowi.ui.theme.kWarn
@@ -371,17 +369,10 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                     th          = th
                 ) { vm.setAutoKeep(it.toInt()) }
                 Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = pwField.orEmpty(),
-                    onValueChange = { pwField = it; vm.setAutoPassword(it) },
-                    label = { Text(t(tr, "auto_backup_password")) },
-                    singleLine = true,
-                    visualTransformation = PasswordVisualTransformation(),
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-                    colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+                // shown once the saved password has been loaded
+                pwField?.let { loaded ->
+                    PasswordField(loaded, t(tr, "auto_backup_password"), th) { pwField = it; vm.setAutoPassword(it) }
+                }
                 if (pwField.isNullOrEmpty()) {
                     Text(t(tr, "export_plain_warning"), color = kWarn, fontSize = 11.sp, lineHeight = 15.sp,
                          modifier = Modifier.padding(top = 4.dp))
