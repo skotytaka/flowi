@@ -2,7 +2,6 @@
 
 package app.flowi.ui.settings
 
-import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -48,6 +47,7 @@ import app.flowi.ui.theme.kThemes
 import app.flowi.ui.theme.otfColors
 import kotlinx.coroutines.launch
 import app.flowi.ui.dialogs.PasswordField
+import app.flowi.ui.lock.rememberLockAwareLauncher
 import app.flowi.data.backup.AutoBackupFrequency
 import app.flowi.data.backup.AutoBackupPolicy
 import app.flowi.ui.theme.kWarn
@@ -191,6 +191,8 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             }
         }
 
+        item(key = "security") { SecuritySection(th, tr) }
+
         // ── v0.9.1: backup — export / import all data as a JSON file ──
         item(key = "backup") {
             var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }  // msg key to isError
@@ -208,12 +210,12 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                 status = (if (ok) "export_done" else "import_error") to !ok
             }
             // .json (plain) and .flowi (encrypted) need their own MIME types
-            val exportPlain = rememberLauncherForActivityResult(
+            val exportPlain = rememberLockAwareLauncher(
                 ActivityResultContracts.CreateDocument("application/json")
             ) { uri ->
                 if (uri != null) scope.launch { afterExport(vm.export(uri, "")) }
             }
-            val exportEncrypted = rememberLauncherForActivityResult(
+            val exportEncrypted = rememberLockAwareLauncher(
                 ActivityResultContracts.CreateDocument("application/octet-stream")
             ) { uri ->
                 // The password is kept only in memory: if the screen was recreated
@@ -231,7 +233,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
                     ImportCheck.Unreadable -> { lockedFile = null; status = "import_error" to true }
                 }
             }
-            val importLauncher = rememberLauncherForActivityResult(
+            val importLauncher = rememberLockAwareLauncher(
                 ActivityResultContracts.OpenDocument()
             ) { uri ->
                 if (uri != null) scope.launch {
@@ -323,7 +325,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             // What is being typed; the saved password is loaded once when shown
             var pwField by remember { mutableStateOf<String?>(null) }
             LaunchedEffect(autoExpanded) { if (autoExpanded && pwField == null) pwField = vm.autoPassword() }
-            val folderPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+            val folderPicker = rememberLockAwareLauncher(ActivityResultContracts.OpenDocumentTree()) { uri ->
                 if (uri != null) vm.setAutoFolder(uri)
             }
             val locale = remember(st.language) { Locale.forLanguageTag(st.language) }

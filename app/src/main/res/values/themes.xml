@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.Flowi" parent="android:Theme.Material.Light.NoActionBar" />
+    <!--
+        Android 8.0 / 8.1: the fingerprint dialog of androidx.biometric is an
+        AppCompat dialog and needs an AppCompat theme. From Android 9 the
+        system draws that dialog, and values-v28 keeps the original theme.
+    -->
+    <style name="Theme.Flowi" parent="Theme.AppCompat.Light.NoActionBar" />
 </resources>
