@@ -15,7 +15,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import app.flowi.domain.model.Transfer
 import app.flowi.domain.model.Txn
+import app.flowi.ui.accounts.TransferDialog
+import app.flowi.ui.accounts.amountText
+import app.flowi.ui.accounts.flowArrow
+import app.flowi.ui.accounts.inCurrency
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.components.EmptyState
 import app.flowi.ui.components.HistoryRow
@@ -31,10 +36,14 @@ import app.flowi.ui.theme.kGood
 @Composable
 fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<String, String>, sym: String) {
     val data by vm.data.collectAsState()
-    var seg       by remember { mutableIntStateOf(0) }   // 0 = expenses, 1 = income
+    var seg       by remember { mutableIntStateOf(0) }   // 0 = expenses, 1 = income, 2 = transfers
     var filterKey by remember { mutableStateOf<String?>(null) }
     var editExp   by remember { mutableStateOf<Txn?>(null) }
     var editInc   by remember { mutableStateOf<Txn?>(null) }
+    var editTr    by remember { mutableStateOf<Transfer?>(null) }
+    val multiAccount = data.accounts.size > 1
+    fun accountCur(t: Txn) = data.account(t.accountId)?.currency ?: ""
+    fun accountPrefix(t: Txn) = if (multiAccount) (data.account(t.accountId)?.name ?: "?") + " · " else ""
 
     LaunchedEffect(seg) { filterKey = null }
 
@@ -47,17 +56,22 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
     fun expName(e: Txn) = catDisplay(data.category(e.categoryId), tr)
     val expCats = remember(data, tr) { data.expenses.map { expName(it) }.distinct() }
     val incSrcs = remember(data) { data.incomes.map { it.source }.distinct() }
+    val sortedTr = remember(data) {
+        data.transfers.sortedWith(compareByDescending<Transfer> { it.date }.thenByDescending { it.seq }.thenByDescending { it.id })
+    }
+    fun accName(id: Long) = data.account(id)?.name ?: "?"
+    val trAccounts = remember(data) { data.transfers.flatMap { listOf(accName(it.fromAccountId), accName(it.toAccountId)) }.distinct() }
 
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
         Spacer(Modifier.height(6.dp))
         SegmentedToggle(
-            options       = listOf(t(tr,"expenses_lbl"), t(tr,"income_lbl")),
+            options       = listOf(t(tr,"expenses_lbl"), t(tr,"income_lbl"), t(tr,"transfers_lbl")),
             selectedIndex = seg,
             th            = th
         ) { seg = it }
 
         // Filter chips (only shown when there is something to filter)
-        val filterKeys = if (seg == 0) expCats else incSrcs
+        val filterKeys = when (seg) { 0 -> expCats; 1 -> incSrcs; else -> trAccounts }
         if (filterKeys.size > 1) {
             Row(
                 Modifier
@@ -94,7 +108,9 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
 
         val shownExp = if (filterKey == null) sortedExp else sortedExp.filter { expName(it) == filterKey }
         val shownInc = if (filterKey == null) sortedInc else sortedInc.filter { it.source == filterKey }
-        val isEmpty  = if (seg == 0) shownExp.isEmpty() else shownInc.isEmpty()
+        val shownTr  = if (filterKey == null) sortedTr
+            else sortedTr.filter { accName(it.fromAccountId) == filterKey || accName(it.toAccountId) == filterKey }
+        val isEmpty  = when (seg) { 0 -> shownExp.isEmpty(); 1 -> shownInc.isEmpty(); else -> shownTr.isEmpty() }
 
         if (isEmpty) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -111,9 +127,9 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                         HistoryRow(
                             title       = expName(exp),
                             // v0.9.3: parts of a split expense are marked with ⇄
-                            subtitle    = (if (exp.splitGroup.isNotBlank()) "⇄ " else "") +
+                            subtitle    = (if (exp.splitGroup.isNotBlank()) "⇄ " else "") + accountPrefix(exp) +
                                           "${exp.description.ifBlank { "—" }} · ${exp.date}",
-                            amountText  = "−${exp.amount.shown(sym)}",
+                            amountText  = "−${exp.amount.inCurrency(accountCur(exp))}",
                             amountColor = kBad,
                             th          = th,
                             onEdit      = { editExp = exp },
@@ -121,16 +137,31 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             modifier    = Modifier.animateItem()
                         )
                     }
-                } else {
+                } else if (seg == 1) {
                     items(shownInc, key = { "i${it.id}" }) { inc ->
                         HistoryRow(
                             title       = inc.source,
-                            subtitle    = inc.date,
-                            amountText  = "+${inc.amount.shown(sym)}",
+                            subtitle    = accountPrefix(inc) + inc.date,
+                            amountText  = "+${inc.amount.inCurrency(accountCur(inc))}",
                             amountColor = kGood,
                             th          = th,
                             onEdit      = { editInc = inc },
                             onDelete    = { vm.deleteTxn(inc.id) },
+                            modifier    = Modifier.animateItem()
+                        )
+                    }
+                } else {
+                    items(shownTr, key = { "t${it.id}" }) { trf ->
+                        val fromCur = data.account(trf.fromAccountId)?.currency ?: ""
+                        val toCur = data.account(trf.toAccountId)?.currency ?: ""
+                        HistoryRow(
+                            title       = "${accName(trf.fromAccountId)} ${flowArrow()} ${accName(trf.toAccountId)}",
+                            subtitle    = "${trf.note.ifBlank { "—" }} · ${trf.date}",
+                            amountText  = trf.amountText(fromCur, toCur),
+                            amountColor = th.fg,
+                            th          = th,
+                            onEdit      = { editTr = trf },
+                            onDelete    = { vm.deleteTransfer(trf.id) },
                             modifier    = Modifier.animateItem()
                         )
                     }
@@ -142,4 +173,5 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
     // ── Dialogs ──
     editExp?.let { e -> EditExpenseDialog(e, vm, lang, tr, th, sym) { editExp = null } }
     editInc?.let { e -> EditIncomeDialog(e, vm, lang, tr, th) { editInc = null } }
+    editTr?.let { e -> TransferDialog(e, vm, lang, th, tr) { editTr = null } }
 }

@@ -7,6 +7,8 @@ import app.flowi.data.repository.AccountDeletion
 import app.flowi.data.repository.AccountInput
 import app.flowi.data.repository.SaveAccountResult
 import app.flowi.data.repository.SaveCategoryResult
+import app.flowi.data.repository.TransferInput
+import app.flowi.domain.model.Transfer
 import app.flowi.domain.budget.BudgetCalculator
 import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.BudgetSummary
@@ -112,6 +114,18 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     fun moveAccount(id: Long, delta: Int) = viewModelScope.launch { c.accounts.move(id, delta) }
 
+    // ── Transfers ──
+
+    fun addTransfer(input: TransferInput, onResult: (Boolean) -> Unit = {}) =
+        viewModelScope.launch { onResult(c.transfers.add(input) != null) }
+
+    fun updateTransfer(id: Long, input: TransferInput, onResult: (Boolean) -> Unit = {}) =
+        viewModelScope.launch { onResult(c.transfers.update(id, input)) }
+
+    fun deleteTransfer(id: Long) = viewModelScope.launch {
+        c.transfers.delete(id)?.let { _undo.emit(UndoAction.TransferRemoved(it)) }
+    }
+
     fun addGroup(name: String, onResult: (Long?) -> Unit = {}) = viewModelScope.launch { onResult(c.accounts.addGroup(name)) }
     fun renameGroup(id: Long, name: String, onResult: (Boolean) -> Unit = {}) = viewModelScope.launch { onResult(c.accounts.renameGroup(id, name)) }
     fun deleteGroup(id: Long) = viewModelScope.launch { c.accounts.deleteGroup(id) }
@@ -149,6 +163,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
             is UndoAction.Entry -> repo.restoreTxns(listOf(action.txn))
             is UndoAction.CategoryRemoved -> repo.undoDeleteCategory(action.deletion)
             is UndoAction.AccountRemoved -> c.accounts.undoDelete(action.deletion)
+            is UndoAction.TransferRemoved -> c.transfers.restore(action.transfer)
         }
         if (!ok) _undoFailed.emit(Unit)
     }
@@ -167,6 +182,10 @@ sealed interface UndoAction {
 
     data class CategoryRemoved(val deletion: CategoryDeletion) : UndoAction {
         override val messageKey get() = "deleted_category"
+    }
+
+    data class TransferRemoved(val transfer: Transfer) : UndoAction {
+        override val messageKey get() = "deleted_transfer"
     }
 
     data class AccountRemoved(val deletion: AccountDeletion) : UndoAction {

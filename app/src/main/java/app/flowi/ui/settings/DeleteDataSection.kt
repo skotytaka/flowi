@@ -167,6 +167,14 @@ fun DeleteDataSection(
                         t(tr, "del_summary_categories").replace("{n}", "${p.categories}"),
                         color = th.fg, fontSize = 14.sp
                     )
+                    if (scope != "category" && p.transfers > 0) Text(
+                        t(tr, "del_summary_transfers").replace("{n}", "${p.transfers}"),
+                        color = th.fg, fontSize = 14.sp
+                    )
+                    if (scope == "all") Text(
+                        t(tr, "del_summary_accounts").replace("{n}", "${p.accounts}"),
+                        color = th.fg, fontSize = 14.sp
+                    )
                     if (scope == "category" && alsoCat) Text(t(tr, "del_also_category"), color = th.fg, fontSize = 14.sp)
                     if (scope == "all") Text(t(tr, "del_all_note"), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)
                     Text(t(tr, "del_export_first"), color = kBad, fontSize = 12.sp, lineHeight = 16.sp)

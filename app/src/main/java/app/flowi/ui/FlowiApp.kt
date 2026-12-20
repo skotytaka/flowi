@@ -94,6 +94,9 @@ import app.flowi.ui.settings.SettingsViewModel
 import app.flowi.ui.stats.StatsScreen
 import app.flowi.ui.stats.StatsViewModel
 import app.flowi.domain.currency.Currencies
+import app.flowi.ui.accounts.TransferDialog
+import androidx.compose.runtime.collectAsState
+import app.flowi.ui.accounts.flowArrow
 import app.flowi.ui.strings.kT
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
@@ -170,6 +173,8 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     var quickIncome  by remember { mutableStateOf(false) }
     var quickExpense by remember { mutableStateOf(false) }
     var quickSplit   by remember { mutableStateOf(false) }   // v0.9.3
+    var quickTransfer by remember { mutableStateOf(false) }
+    val budgetData by budgetVm.data.collectAsState()
     val sym = Currencies.symbol(settings.currency)
 
     LaunchedEffect(tab) { fabOpen = false }
@@ -270,6 +275,20 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    // Transfers need two accounts
+                    AnimatedVisibility(
+                        visible = fabOpen && budgetData.activeAccounts.size > 1,
+                        enter   = fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 3 },
+                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
+                    ) {
+                        ExtendedFloatingActionButton(
+                            text           = { Text(t(tr,"add_transfer"), fontSize = 13.sp) },
+                            icon           = { Text(flowArrow(), color = th.accent, fontWeight = FontWeight.Bold) },
+                            onClick        = { fabOpen = false; quickTransfer = true },
+                            containerColor = th.cardBg,
+                            contentColor   = th.fg
+                        )
+                    }
                     AnimatedVisibility(
                         visible = fabOpen,
                         enter   = fadeIn(tween(140)) + slideInVertically(tween(140)) { it / 3 },
@@ -347,6 +366,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     if (quickIncome)  IncomeDialog(budgetVm, lang, tr, th) { quickIncome = false }
     if (quickExpense) SpendDialog(null, budgetVm, lang, tr, th, sym) { quickExpense = false }
     if (quickSplit)   SplitExpenseDialog(budgetVm, lang, tr, th, sym) { quickSplit = false }
+    if (quickTransfer) TransferDialog(null, budgetVm, lang, th, tr) { quickTransfer = false }
 }
 
 // ── Custom nav icons (drawn, so no extra icon dependency is needed) ──────────
