@@ -35,6 +35,10 @@ import androidx.compose.ui.zIndex
 import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.model.Account
 import app.flowi.ui.accounts.AccountDialog
+import androidx.lifecycle.viewmodel.compose.viewModel
+import app.flowi.flowiViewModelFactory
+import app.flowi.ui.rates.ConverterDialog
+import app.flowi.ui.rates.RatesViewModel
 import app.flowi.ui.accounts.AccountsBlock
 import app.flowi.ui.accounts.ManageAccountsDialog
 import app.flowi.domain.model.Category
@@ -76,6 +80,8 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     var accountDialog  by remember { mutableStateOf<Account?>(null) }
     var addAccount     by remember { mutableStateOf(false) }
     var manageAccounts by remember { mutableStateOf(false) }
+    var showConverter  by remember { mutableStateOf(false) }
+    val ratesVm: RatesViewModel = viewModel(factory = flowiViewModelFactory { RatesViewModel(it) })
 
     // v0.9.3: I follows the period filter — this month's / this year's income,
     // or total money for "all time". NI = I - fixed, percents share NI by ratio.
@@ -176,6 +182,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             AccountsBlock(
                 data = ui.data, mainCurrency = ui.currency, th = th, tr = tr,
                 onAdd = { addAccount = true }, onManage = { manageAccounts = true },
+                onConvert = { showConverter = true },
                 onEdit = { accountDialog = it },
             )
         }
@@ -297,6 +304,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     }
 
     // ── Dialogs ──
+    if (showConverter) ConverterDialog(ratesVm, th, tr) { showConverter = false }
     if (addAccount) AccountDialog(null, vm, ui.currency, lang, th, tr) { addAccount = false }
     accountDialog?.let { a -> AccountDialog(a, vm, ui.currency, lang, th, tr) { accountDialog = null } }
     if (manageAccounts) ManageAccountsDialog(vm, ui.currency, th, tr, onEdit = { accountDialog = it }) { manageAccounts = false }

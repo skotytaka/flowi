@@ -105,6 +105,7 @@ fun AccountsBlock(
     tr: Map<String, String>,
     onAdd: () -> Unit,
     onManage: () -> Unit,
+    onConvert: () -> Unit,
     onEdit: (Account) -> Unit,
 ) {
     Card(
@@ -115,6 +116,7 @@ fun AccountsBlock(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t(tr, "accounts"), color = th.fg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+                ConverterButton(t(tr, "converter"), th.fg.copy(alpha = 0.6f), onConvert)
                 SmallIconButton(Icons.Default.Edit, t(tr, "manage_accounts"), th.fg.copy(alpha = 0.6f), onClick = onManage)
                 SmallIconButton(Icons.Default.Add, t(tr, "add_account"), th.accent, onClick = onAdd)
             }
@@ -123,6 +125,17 @@ fun AccountsBlock(
             }
         }
     }
+}
+
+/** "⇄" text button (no exchange icon in material-icons-core). */
+@Composable
+fun ConverterButton(label: String, tint: Color, onClick: () -> Unit) {
+    Box(
+        Modifier.size(40.dp).clip(CircleShape)
+            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
+            .semantics { contentDescription = label },
+        contentAlignment = Alignment.Center
+    ) { Text("⇄", color = tint, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable

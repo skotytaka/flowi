@@ -37,6 +37,7 @@ import app.flowi.ui.dialogs.ExportBackupDialog
 import app.flowi.ui.dialogs.MigrationReportDialog
 import app.flowi.domain.currency.Currencies
 import app.flowi.flowiViewModelFactory
+import app.flowi.ui.rates.ConverterDialog
 import app.flowi.ui.rates.RatesSection
 import app.flowi.ui.rates.RatesViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -65,6 +66,8 @@ import java.util.Locale
 fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, String>) {
     val st     by vm.settings.collectAsState()
     val ratesVm: RatesViewModel = viewModel(factory = flowiViewModelFactory { RatesViewModel(it) })
+    var showConverter by remember { mutableStateOf(false) }
+    if (showConverter) ConverterDialog(ratesVm, th, tr) { showConverter = false }
     val apiKey by vm.apiKey.collectAsState()
     // What is being typed; the saved (encrypted) key is shown until then
     var keyField by remember { mutableStateOf<String?>(null) }
@@ -154,7 +157,7 @@ fun SettingsScreen(vm: SettingsViewModel, th: AppThemeData, tr: Map<String, Stri
             }
         }
 
-        item(key = "rates") { RatesSection(ratesVm, th, tr) }
+        item(key = "rates") { RatesSection(ratesVm, th, tr) { showConverter = true } }
 
         item(key = "resetDay") {
             AccordionSection(
