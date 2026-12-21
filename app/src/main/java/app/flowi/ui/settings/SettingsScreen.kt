@@ -482,6 +482,8 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
         }
 
+        item(key = "csv") { app.flowi.ui.csv.CsvSection(budgetVm, st.language, th, tr) }
+
         item(key = "about") {
             AccordionSection(
                 title    = t(tr, "about"),

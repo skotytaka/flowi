@@ -52,6 +52,9 @@ import app.flowi.data.ai.Ai
 import app.flowi.data.ai.AiAnswerException
 import app.flowi.data.ai.AiProtocol
 import app.flowi.data.db.SettingKeys
+import app.flowi.domain.csv.CsvExport
+import app.flowi.domain.csv.CsvExportOptions
+import app.flowi.domain.csv.CsvImport
 import app.flowi.domain.smart.LocalEntryParser
 import app.flowi.domain.smart.ReadResult
 import app.flowi.ui.smart.ReviewRow
@@ -78,6 +81,7 @@ import app.flowi.domain.plan.RolloverMode
 import app.flowi.ui.plan.PlanUiState
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /** What the Budget (home) screen shows for the chosen period. */
 data class HomeUiState(
@@ -231,6 +235,32 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         val ids = repo.addAll(entries, receipt, photo)
         onResult(ids != null)
         if (ids != null) { photos.release(photo); _undo.emit(UndoAction.AddedAll(ids)); notifyChange() }
+    }
+
+    // ── Tables (CSV) ──
+
+    /** The chosen file, or null when it cannot be read or is too large. */
+    suspend fun readCsv(uri: android.net.Uri): ByteArray? = withContext(Dispatchers.IO) {
+        runCatching {
+            c.appContext.contentResolver.openInputStream(uri)?.use { s ->
+                val out = java.io.ByteArrayOutputStream()
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val n = s.read(buffer)
+                    if (n < 0) break
+                    out.write(buffer, 0, n)
+                    if (out.size() > CsvImport.MAX_BYTES) return@runCatching null
+                }
+                out.toByteArray().takeIf { it.isNotEmpty() }
+            }
+        }.getOrNull()
+    }
+
+    suspend fun exportCsv(uri: android.net.Uri, o: CsvExportOptions, label: (String) -> String, category: (Long?) -> String): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val text = CsvExport.write(data.value, o, converter.value, label, category)
+            c.appContext.contentResolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("no stream")
+        }.isSuccess
     }
 
     /** A picture that is not needed any more; it stays when an entry has it. */

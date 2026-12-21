@@ -43,6 +43,9 @@ import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.EntryExtras
 import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.Money
+import app.flowi.domain.csv.CsvExportOptions
+import app.flowi.ui.csv.CsvExportFields
+import app.flowi.ui.csv.CsvImportContent
 import app.flowi.ui.smart.ConsentText
 import app.flowi.ui.smart.ReviewList
 import app.flowi.ui.smart.ReviewRow
@@ -143,6 +146,18 @@ class ScreensSmokeTest {
         }
     }
 
+    /** The import screen and the choices of an export. */
+    private var csvOnly by mutableStateOf(false)
+
+    @Composable private fun CsvParts(th: AppThemeData, tr: Map<String, String>) {
+        val vm: BudgetViewModel = viewModel(factory = flowiViewModelFactory { BudgetViewModel(it) })
+        val file = remember { "Statement\nDate;Amount;Description\n03.12.2026;-12,50;Market\n04.12.2026;-3,00;Coffee\n05.12.2026;900,00;Bonus\nsum;1;x".toByteArray() }
+        Column(Modifier.fillMaxSize().background(th.bg)) {
+            CsvImportContent(file, vm, settings.language, th, tr, Modifier.weight(2f), {}) {}
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { CsvExportFields(CsvExportOptions(), settings.language, th, tr) {} }
+        }
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         val b = rule.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
@@ -186,7 +201,7 @@ class ScreensSmokeTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FlowiThemed(settings) { th, tr ->
-                    if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
+                    if (csvOnly) CsvParts(th, tr) else if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
                 }
             }
         }
@@ -235,6 +250,14 @@ class ScreensSmokeTest {
             rule.onAllNodes(hasText(s("smart_attach"))).onLast().performScrollTo()
             shot("smart_end_$lang")
             smartOnly = false
+            csvOnly = true
+            rule.waitUntil(10_000) { rule.onAllNodes(hasText(s("csv_preview"))).fetchSemanticsNodes().isNotEmpty() }
+            shot("csv_$lang")
+            rule.onAllNodes(hasText(s("csv_which"))).onLast().performScrollTo()
+            shot("csv_columns_$lang")
+            rule.onAllNodes(hasText(s("csv_bad_date"), substring = true)).onLast().performScrollTo()
+            shot("csv_preview_$lang")
+            csvOnly = false
         }
     }
 }
