@@ -63,6 +63,15 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val favourites = app.flowi.data.repository.TemplateRepository(database)
     val tags = app.flowi.data.repository.TagRepository(database)
     val notifier = app.flowi.data.notify.Notifier(appContext, settings, budget, recurring, rates, clock)
+    val photos = app.flowi.data.photo.PhotoStore(appContext)
+    val places = app.flowi.data.place.PlaceFinder(appContext)
+
+    /** Removes photos no entry uses any more. */
+    suspend fun cleanPhotos(minAgeMs: Long = 0): Int = photos.cleanup(minAgeMs) { database.txnDao().photoNames().toSet() }
+
+    suspend fun photoFiles(): List<java.io.File> =
+        database.txnDao().photoNames().mapNotNull { n -> photos.file(n)?.takeIf { it.isFile } }
+
     val backup = BackupRepository(database, settings, BuildConfig.VERSION_NAME, clock)
 
     /** "Forgot PIN": wipes everything back to a fresh install. */

@@ -83,12 +83,14 @@ fun QuickTemplate.title(data: BudgetData, tr: Map<String, String>): String =
 fun FavouritesRow(vm: BudgetViewModel, language: String, th: AppThemeData, tr: Map<String, String>, sym: String) {
     val favourites by vm.favourites.collectAsState()
     val data by vm.data.collectAsState()
+    val last by vm.quickAccount.collectAsState()
+    val main = vm.converter.collectAsState().value.main
     var open by remember { mutableStateOf<QuickTemplate?>(null) }
     var creating by remember { mutableStateOf(false) }
     var managing by remember { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         favourites.forEach { f ->
-            val amount = f.amount?.let { " " + (if (f.type == TxnType.INCOME) "+" else "") + it.inCurrency(data.account(f.accountId)?.currency ?: vm.lastCurrency()) } ?: ""
+            val amount = f.amount?.let { " " + (if (f.type == TxnType.INCOME) "+" else "") + it.inCurrency(data.account(f.accountId ?: last)?.currency ?: main) } ?: ""
             Pill("★ " + f.title(data, tr) + amount, false, th) { vm.quickAdd(f) { open = f } }
         }
         Pill(if (favourites.isEmpty()) "★ " + t(tr, "favourite_add") else "+", false, th) { creating = true }

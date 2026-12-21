@@ -40,6 +40,7 @@ import app.flowi.domain.model.TxnType
 import app.flowi.data.repository.SavedFilter
 import app.flowi.data.repository.TemplateRemoval
 import app.flowi.domain.budget.canAddAtOnce
+import app.flowi.domain.budget.quickAddAccount
 import app.flowi.domain.model.QuickTemplate
 import app.flowi.domain.search.EntryKind
 import app.flowi.domain.search.FilterTotals
@@ -47,8 +48,12 @@ import app.flowi.domain.search.HistoryEntry
 import app.flowi.domain.search.TxnFilter
 import app.flowi.domain.search.filterTotals
 import java.time.LocalDate
+import app.flowi.data.db.SettingKeys
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -104,7 +109,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     /** Cached and manual exchange rates. */
     val rates: StateFlow<FxTable> = c.rates.observe().stateIn(viewModelScope, SharingStarted.Eagerly, FxTable.EMPTY)
 
-    private val converter: StateFlow<MoneyConverter> = combine(settings, rates) { s, fx -> MoneyConverter(s.currency, fx) }
+    val converter: StateFlow<MoneyConverter> = combine(settings, rates) { s, fx -> MoneyConverter(s.currency, fx) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, MoneyConverter.identity("USD"))
 
     /** Every entry in the main currency (rate of its date); budgets are computed from this. */
@@ -134,23 +139,37 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         data.value.account(accountId)?.currency?.let { it != converter.value.main } ?: false
 
     fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras()) =
-        viewModelScope.launch { repo.addIncome(source, amount, date, accountId, extras) }
+        viewModelScope.launch { repo.addIncome(source, amount, date, accountId, extras); photos.release(extras.photoPath) }
 
     fun addExpense(
         categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras(),
-    ) = viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId, extras); notifyChange() }
+    ) = viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId, extras); photos.release(extras.photoPath); notifyChange() }
 
     fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras()) =
-        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId, extras = extras); notifyChange() }
+        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId, extras = extras); photos.release(extras.photoPath); notifyChange() }
 
     /** A category may have just run out (notification, if turned on). */
     private suspend fun notifyChange() { runCatching { c.notifier.afterChange() } }
 
     fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null, extras: EntryExtras? = null) =
-        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date, accountId, extras) }
+        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date, accountId, extras); afterEdit(extras) }
 
     fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras? = null) =
-        viewModelScope.launch { repo.updateIncome(id, source, amount, date, accountId, extras) }
+        viewModelScope.launch { repo.updateIncome(id, source, amount, date, accountId, extras); afterEdit(extras) }
+
+    // ── Photos and place ──
+
+    val photos get() = c.photos
+    val places get() = c.places
+
+    suspend fun placeNoteSeen(): Boolean = c.settings.get(SettingKeys.PLACE_NOTE_SEEN) == "1"
+    fun markPlaceNoteSeen() = viewModelScope.launch { c.settings.put(SettingKeys.PLACE_NOTE_SEEN, "1") }
+
+    /** An edit may have replaced or removed the old photo. */
+    private suspend fun afterEdit(x: EntryExtras?) {
+        if (x != null) photos.release(x.photoPath)
+        runCatching { c.cleanPhotos() }
+    }
 
     // ── Favourites ──
 
@@ -172,8 +191,10 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     fun setFavouriteOrder(ids: List<Long>) = viewModelScope.launch { c.favourites.setOrder(ids) }
     fun deleteFavourite(id: Long) = viewModelScope.launch { c.favourites.delete(id)?.let { _undo.emit(UndoAction.FavouriteRemoved(it)) } }
 
-    /** Currency shown for a favourite without an account of its own. */
-    fun lastCurrency(): String = converter.value.main
+    /** The account a favourite without one of its own goes to: the last used one, in that account's currency. */
+    val quickAccount: StateFlow<Long?> =
+        combine(c.settings.observeAll().map { it[SettingKeys.LAST_ACCOUNT] }.distinctUntilChanged(), data) { last, d -> quickAddAccount(d, last?.toLongOrNull()) }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     // ── History search ──
 
@@ -274,7 +295,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Adds the inbox item as it is ([draft] = null) or as edited. */
     fun confirmOccurrence(id: Long, draft: EntryDraft? = null, onResult: (Boolean) -> Unit = {}) =
-        viewModelScope.launch { val ok = c.recurring.confirm(id, draft) != null; onResult(ok); if (ok) notifyChange() }
+        viewModelScope.launch { val ok = c.recurring.confirm(id, draft) != null; if (draft != null) photos.release(draft.photoPath); onResult(ok); if (ok) notifyChange() }
 
     fun skipOccurrence(id: Long) = viewModelScope.launch {
         if (c.recurring.skip(id)) _undo.emit(UndoAction.OccurrenceSkipped(id))
@@ -291,7 +312,15 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     /** Deletes at once; the deleted row is kept in memory for [undo]. */
     fun deleteTxn(id: Long) = viewModelScope.launch {
-        repo.deleteTxn(id)?.let { _undo.emit(UndoAction.Entry(it)) }
+        val txn = repo.deleteTxn(id) ?: return@launch
+        // the photo goes once the entry can no longer be brought back
+        photos.hold(txn.photoPath)
+        _undo.emit(UndoAction.Entry(txn))
+        if (txn.photoPath.isNotEmpty()) {
+            delay(UNDO_WINDOW_MS)
+            photos.release(txn.photoPath)
+            runCatching { c.cleanPhotos() }
+        }
     }
 
     fun saveCategory(
@@ -323,6 +352,11 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     fun setCategoryOrder(ids: List<Long>) = viewModelScope.launch { repo.setCategoryOrder(ids) }
+
+    private companion object {
+        /** Well past the time the "Undo" message stays, also with accessibility timeouts. */
+        const val UNDO_WINDOW_MS = 60_000L
+    }
 }
 
 /** A deletion that can still be undone. */

@@ -58,17 +58,26 @@ fun ExportBackupDialog(
     tr: Map<String, String>,
     th: AppThemeData,
     onDismiss: () -> Unit,
-    onExport: (password: String) -> Unit,
+    onExport: (password: String, photos: Boolean) -> Unit,
 ) {
     var password by remember { mutableStateOf("") }
     var repeat   by remember { mutableStateOf("") }
     var mismatch by remember { mutableStateOf(false) }
+    var photos   by remember { mutableStateOf(false) }
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(tr, "export_data"), color = th.fg, fontWeight = FontWeight.Bold) },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    androidx.compose.material3.Checkbox(
+                        photos, { photos = it },
+                        colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg)
+                    )
+                    Text(t(tr, "export_with_photos"), color = th.fg, fontSize = 13.sp)
+                }
+                if (!photos) Text(t(tr, "export_no_photos_note"), color = th.fg.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 15.sp)
                 PasswordField(password, t(tr, "backup_password"), th) { password = it; mismatch = false }
                 if (password.isNotEmpty()) {
                     PasswordField(repeat, t(tr, "backup_password_repeat"), th) { repeat = it; mismatch = false }
@@ -83,7 +92,7 @@ fun ExportBackupDialog(
         confirmButton = {
             TextButton(onClick = {
                 if (password.isNotEmpty() && password != repeat) { mismatch = true; return@TextButton }
-                onExport(password)
+                onExport(password, photos)
             }) { Text(t(tr, "export_data"), color = th.accent, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {

@@ -23,7 +23,7 @@ object AutoBackupPolicy {
 
     private val NAME_TIME = DateTimeFormatter.ofPattern("yyyy-MM-dd_HHmm")
     /** Only files this feature made; anything else in the folder is never touched. */
-    private val OWN_FILE = Regex("""^flowi_auto_\d{4}-\d{2}-\d{2}_\d{4}\.(json|flowi)$""")
+    private val OWN_FILE = Regex("""^flowi_auto_\d{4}-\d{2}-\d{2}_\d{4}\.(json|flowi|zip)$""")
 
     /**
      * Weekly: 7 days after the last success. Monthly: the same day and time one
@@ -41,8 +41,8 @@ object AutoBackupPolicy {
         return !now.isBefore(next.toInstant())
     }
 
-    fun fileName(now: Instant, zone: ZoneId, encrypted: Boolean): String =
-        "flowi_auto_" + NAME_TIME.format(now.atZone(zone)) + if (encrypted) ".flowi" else ".json"
+    fun fileName(now: Instant, zone: ZoneId, encrypted: Boolean, photos: Boolean = false): String =
+        "flowi_auto_" + NAME_TIME.format(now.atZone(zone)) + if (encrypted) ".flowi" else if (photos) ".zip" else ".json"
 
     fun isOwnFile(name: String): Boolean = OWN_FILE.matches(name)
 
@@ -62,6 +62,9 @@ interface BackupFolder {
     fun listNames(): List<String>
     /** Creates or replaces [name]. */
     fun write(name: String, bytes: ByteArray)
+    /** Same for a large file, written as a stream. [block] closes the stream. */
+    fun write(name: String, block: (java.io.OutputStream) -> Unit) =
+        write(name, java.io.ByteArrayOutputStream().also(block).toByteArray())
     fun delete(name: String): Boolean
 }
 
@@ -83,6 +86,8 @@ class AutoBackupRunner(
     private val settings: SettingsRepository,
     private val clock: Clock,
     private val zone: ZoneId = clock.zone,
+    /** Files of the photos in use, for "include photos". */
+    private val photoFiles: suspend () -> List<java.io.File> = { emptyList() },
 ) {
     enum class Outcome { NOT_DUE, DONE, FAILED }
 
@@ -103,11 +108,17 @@ class AutoBackupRunner(
             val password = settings.getSecret(SettingKeys.AUTO_BACKUP_PASSWORD_ENC)
             // A password was set but cannot be read: never fall back to a plain file
             if (passwordSet && password.isEmpty()) throw AutoBackupException(AutoBackupError.PASSWORD)
-            val bytes = backup.exportFile(password.toCharArray())
-            val name = AutoBackupPolicy.fileName(now, zone, encrypted = password.isNotEmpty())
+            val withPhotos = settings.get(SettingKeys.AUTO_BACKUP_PHOTOS) == "1"
+            val name = AutoBackupPolicy.fileName(now, zone, encrypted = password.isNotEmpty(), photos = withPhotos)
             try {
-                folder.write(name, bytes)
+                if (withPhotos) {
+                    val json = backup.exportJson()
+                    val photos = photoFiles()
+                    folder.write(name) { out -> FullBackup.write(out, json, photos, password.toCharArray()) }
+                } else folder.write(name, backup.exportFile(password.toCharArray()))
             } catch (e: Exception) {
+                // a half-written file must not count as a backup
+                runCatching { folder.delete(name) }
                 throw AutoBackupException(AutoBackupError.WRITE, e)
             }
             val keep = AutoBackupPolicy.keepFrom(settings.get(SettingKeys.AUTO_BACKUP_KEEP))

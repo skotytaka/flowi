@@ -9,6 +9,7 @@ import androidx.documentfile.provider.DocumentFile
 import app.flowi.AppContainer
 import app.flowi.data.backup.AutoBackupFrequency
 import app.flowi.data.backup.AutoBackupPolicy
+import app.flowi.data.backup.FullBackup
 import app.flowi.data.backup.AutoBackupWorker
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.repository.DeletePreview
@@ -88,6 +89,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
                 folderUri   = tree,
                 folderName  = tree?.let { folderName(it) },
                 keep        = AutoBackupPolicy.keepFrom(m[SettingKeys.AUTO_BACKUP_KEEP]),
+                photos      = m[SettingKeys.AUTO_BACKUP_PHOTOS] == "1",
                 hasPassword = m[SettingKeys.AUTO_BACKUP_PASSWORD_ENC] != null,
                 lastSuccess = m[SettingKeys.AUTO_BACKUP_LAST_SUCCESS]?.toLongOrNull(),
                 lastError   = m[SettingKeys.AUTO_BACKUP_LAST_ERROR]?.let { e ->
@@ -138,28 +140,53 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     suspend fun autoPassword(): String = c.settings.getSecret(SettingKeys.AUTO_BACKUP_PASSWORD_ENC)
 
+    fun setAutoPhotos(on: Boolean) = viewModelScope.launch { c.settings.put(SettingKeys.AUTO_BACKUP_PHOTOS, if (on) "1" else "0") }
+
     fun backupNow() = AutoBackupWorker.runNow(c.appContext)
 
-    /** Writes a backup to [uri]; encrypted when [password] is not empty. */
-    suspend fun export(uri: Uri, password: String): Boolean = withContext(Dispatchers.IO) {
+    /**
+     * Writes a backup to [uri]; encrypted when [password] is not empty, as a
+     * full .zip backup when it should have the [photos] in it.
+     */
+    suspend fun export(uri: Uri, password: String, photos: Boolean = false): Boolean = withContext(Dispatchers.IO) {
         runCatching {
-            val bytes = c.backup.exportFile(password.toCharArray())
-            c.appContext.contentResolver.openOutputStream(uri)?.use { it.write(bytes) } ?: error("no stream")
+            val json = if (photos) c.backup.exportJson() else ""
+            val bytes = if (photos) ByteArray(0) else c.backup.exportFile(password.toCharArray())
+            val files = if (photos) c.photoFiles() else emptyList()
+            c.appContext.contentResolver.openOutputStream(uri)?.use {
+                if (photos) FullBackup.write(it, json, files, password.toCharArray()) else it.write(bytes)
+            } ?: error("no stream")
         }.onFailure { Log.e("Flowi", "Export failed", it) }.isSuccess
     }
 
-    suspend fun readFile(uri: Uri): ByteArray? = withContext(Dispatchers.IO) {
+    private val importDir get() = java.io.File(c.appContext.cacheDir, "import")
+
+    /** Copies the chosen file into the app's cache (a full backup can be large). */
+    suspend fun readFile(uri: Uri): java.io.File? = withContext(Dispatchers.IO) {
         runCatching {
-            c.appContext.contentResolver.openInputStream(uri)?.use { it.readBytes() } ?: error("no stream")
+            importDir.mkdirs()
+            val f = java.io.File(importDir, "file")
+            c.appContext.contentResolver.openInputStream(uri)?.use { i -> f.outputStream().use { i.copyTo(it) } } ?: error("no stream")
+            f
         }.onFailure { Log.e("Flowi", "Reading the file failed", it) }.getOrNull()
     }
 
+    /** Removes the copy and unpacked photos of an import that ended or was cancelled. */
+    fun endImport() = viewModelScope.launch(Dispatchers.IO) { importDir.deleteRecursively() }
+
     /** Decrypts (if needed) and checks a backup file. Nothing is written. */
-    suspend fun checkImport(bytes: ByteArray, password: String?): ImportCheck = withContext(Dispatchers.Default) {
+    suspend fun checkImport(file: java.io.File, password: String?): ImportCheck = withContext(Dispatchers.IO) {
         try {
-            val text = c.backup.decodeFile(bytes, password?.toCharArray())
-            c.backup.check(text)
-            ImportCheck.Ok(text)
+            val start = file.inputStream().use { s -> ByteArray(8).let { b -> b.copyOf(s.read(b).coerceAtLeast(0)) } }
+            if (FullBackup.isFullBackup(start)) {
+                val content = FullBackup.read(file, password?.toCharArray(), java.io.File(importDir, "unpacked"))
+                c.backup.check(content.json)
+                ImportCheck.Ok(content.json, content.photos)
+            } else {
+                val text = c.backup.decodeFile(file.readBytes(), password?.toCharArray())
+                c.backup.check(text)
+                ImportCheck.Ok(text)
+            }
         } catch (_: PasswordRequiredException) {
             ImportCheck.NeedsPassword
         } catch (e: BackupDecryptionException) {
@@ -172,9 +199,17 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     }
 
     /** Replaces all data with the file; null (and nothing changed) on failure. */
-    suspend fun import(text: String): MigrationReport? = withContext(Dispatchers.IO) {
-        runCatching { c.backup.importJson(text) }
-            .onFailure { Log.e("Flowi", "Import failed", it) }.getOrNull()
+    suspend fun import(check: ImportCheck.Ok): MigrationReport? = withContext(Dispatchers.IO) {
+        // photos first and held, so no entry is ever saved without its photo
+        check.photos.keys.forEach { c.photos.hold(it) }
+        val report = runCatching {
+            check.photos.forEach { (name, file) -> c.photos.restore(name, file) }
+            c.backup.importJson(check.json)
+        }.onFailure { Log.e("Flowi", "Import failed", it) }.getOrNull()
+        check.photos.keys.forEach { c.photos.release(it) }
+        runCatching { c.cleanPhotos() }
+        importDir.deleteRecursively()
+        report
     }
 
     // ── Delete data ──
@@ -190,13 +225,15 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     suspend fun previewRange(from: String, to: String): DeletePreview? = c.budget.previewRange(from, to, converter())
     suspend fun previewCategory(id: Long): DeletePreview = c.budget.previewCategory(id, converter())
     suspend fun previewAll(): DeletePreview = c.budget.previewAll(converter())
-    suspend fun deleteRange(from: String, to: String) = c.budget.deleteRange(from, to)
-    suspend fun deleteCategoryData(id: Long, alsoCategory: Boolean) = c.budget.deleteCategoryData(id, alsoCategory)
-    suspend fun deleteAll() = c.budget.deleteEverything()
+    suspend fun deleteRange(from: String, to: String) = c.budget.deleteRange(from, to).also { cleanPhotos() }
+    suspend fun deleteCategoryData(id: Long, alsoCategory: Boolean) = c.budget.deleteCategoryData(id, alsoCategory).also { cleanPhotos() }
+    suspend fun deleteAll() = c.budget.deleteEverything().also { cleanPhotos() }
+
+    private suspend fun cleanPhotos() { runCatching { c.cleanPhotos() }.onFailure { Log.e("Flowi", "Photo cleanup failed", it) } }
 }
 
 sealed interface ImportCheck {
-    data class Ok(val json: String) : ImportCheck
+    data class Ok(val json: String, val photos: Map<String, java.io.File> = emptyMap()) : ImportCheck
     data object NeedsPassword : ImportCheck
     data object WrongPassword : ImportCheck
     data object Unreadable : ImportCheck
@@ -207,6 +244,7 @@ data class AutoBackupUi(
     val folderUri: String? = null,
     val folderName: String? = null,
     val keep: Int = AutoBackupPolicy.DEFAULT_KEEP,
+    val photos: Boolean = false,
     val hasPassword: Boolean = false,
     val lastSuccess: Long? = null,
     /** Time and message key of the last failure, cleared by the next success. */

@@ -99,6 +99,9 @@ interface TxnDao {
     @Query("SELECT COALESCE(MAX(seq), -1) FROM txn WHERE type = :type")
     suspend fun maxSeq(type: String): Long
 
+    @Query("SELECT DISTINCT photo_path FROM txn WHERE photo_path != ''")
+    suspend fun photoNames(): List<String>
+
     @Query("SELECT COUNT(*) FROM txn WHERE type = :type")
     suspend fun count(type: String): Int
 

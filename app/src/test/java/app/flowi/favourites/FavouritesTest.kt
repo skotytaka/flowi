@@ -4,6 +4,8 @@ import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import app.flowi.data.db.FlowiDatabase
+import app.flowi.data.repository.AccountInput
+import app.flowi.data.repository.AccountRepository
 import app.flowi.data.repository.BudgetRepository
 import app.flowi.data.repository.TagRepository
 import app.flowi.data.repository.TemplateRepository
@@ -11,6 +13,7 @@ import app.flowi.domain.budget.BudgetCalculator
 import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.PeriodFilter
 import app.flowi.domain.budget.canAddAtOnce
+import app.flowi.domain.budget.quickAddAccount
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
@@ -96,5 +99,16 @@ class FavouritesTest {
         assertTrue(canAddNow(QuickTemplate(0, TxnType.INCOME, Money(5_00), null, account, "Tip")))
         // an archived account must be replaced first
         assertFalse(canAddNow(fav("Coffee").copy(accountId = 999)))
+    }
+
+    @Test fun `without an account of its own it shows the account it will be saved to`() = runBlocking {
+        val crowns = AccountRepository(db).save(null, AccountInput("Praha", currency = "CZK")).second!!
+        budget.addIncome("Gift", Money(100_00), "2026-12-01", crowns)
+        val last = budget.lastUsedAccount()
+        assertEquals(crowns, last)
+        assertEquals(last, quickAddAccount(budget.snapshot(), last))
+        // archived or unknown: the same fallback as when saving
+        assertEquals(account, quickAddAccount(budget.snapshot(), 999))
+        assertEquals(account, quickAddAccount(budget.snapshot(), null))
     }
 }

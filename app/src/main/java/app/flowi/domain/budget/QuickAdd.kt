@@ -20,3 +20,10 @@ fun canAddAtOnce(t: QuickTemplate, data: BudgetData, summary: BudgetSummary, amo
     val overdraft = data.budgetCategory(category.id)?.let { !it.isUnallocated && it.overdraft } ?: false
     return BudgetCalculator.spendStatus(summary.remaining(category.id), amountInMain, overdraft) != 2
 }
+
+/**
+ * The account a favourite without one of its own goes to: the last used one
+ * if it is active, else the first active one (same rule as when it is saved).
+ */
+fun quickAddAccount(data: BudgetData, lastUsed: Long?): Long? =
+    (data.activeAccounts.firstOrNull { it.id == lastUsed } ?: data.activeAccounts.firstOrNull())?.id

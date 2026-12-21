@@ -393,6 +393,10 @@ object SettingKeys {
     const val NOTIFY_BILL_DAYS = "notify_bill_days"
     const val NOTIFY_LOW = "notify_low"
     const val NOTIFY_INBOX = "notify_inbox"
+    /** "1" after the note about approximate location was shown once. */
+    const val PLACE_NOTE_SEEN = "place_note_seen"
+    /** "1": automatic backups are full ones with photos. */
+    const val AUTO_BACKUP_PHOTOS = "auto_backup_photos"
     /** JSON of what was already shown (see NotificationState). */
     const val NOTIFY_STATE = "notify_state"
 

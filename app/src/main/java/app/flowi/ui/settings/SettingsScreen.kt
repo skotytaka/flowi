@@ -218,12 +218,13 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
         // ── v0.9.1: backup — export / import all data as a JSON file ──
         item(key = "backup") {
             var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }  // msg key to isError
-            var pendingImport by remember { mutableStateOf<String?>(null) }
+            var pendingImport by remember { mutableStateOf<ImportCheck.Ok?>(null) }
             var importReport  by remember { mutableStateOf<MigrationReport?>(null) }
             var showExport    by remember { mutableStateOf(false) }
             var exportPassword by remember { mutableStateOf("") }
             // An encrypted file waiting for its password, and the last error
-            var lockedFile    by remember { mutableStateOf<ByteArray?>(null) }
+            var lockedFile    by remember { mutableStateOf<java.io.File?>(null) }
+            var withPhotos    by remember { mutableStateOf(false) }
             var passwordError by remember { mutableStateOf<String?>(null) }
             val scope = rememberCoroutineScope()
 
@@ -237,22 +238,27 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             ) { uri ->
                 if (uri != null) scope.launch { afterExport(vm.export(uri, "")) }
             }
+            val exportZip = rememberLockAwareLauncher(
+                ActivityResultContracts.CreateDocument("application/zip")
+            ) { uri ->
+                if (uri != null) scope.launch { afterExport(vm.export(uri, "", photos = true)) }
+            }
             val exportEncrypted = rememberLockAwareLauncher(
                 ActivityResultContracts.CreateDocument("application/octet-stream")
             ) { uri ->
                 // The password is kept only in memory: if the screen was recreated
                 // meanwhile it is gone, and nothing unencrypted is written.
-                if (uri != null && exportPassword.isNotEmpty()) scope.launch { afterExport(vm.export(uri, exportPassword)) }
+                if (uri != null && exportPassword.isNotEmpty()) scope.launch { afterExport(vm.export(uri, exportPassword, withPhotos)) }
                 else if (uri != null) afterExport(false)
                 else exportPassword = ""
             }
 
-            fun handle(check: ImportCheck, bytes: ByteArray) {
+            fun handle(check: ImportCheck, bytes: java.io.File) {
                 when (check) {
-                    is ImportCheck.Ok -> { lockedFile = null; passwordError = null; pendingImport = check.json }
+                    is ImportCheck.Ok -> { lockedFile = null; passwordError = null; pendingImport = check }
                     ImportCheck.NeedsPassword -> { lockedFile = bytes; passwordError = null }
                     ImportCheck.WrongPassword -> { lockedFile = bytes; passwordError = t(tr, "wrong_password") }
-                    ImportCheck.Unreadable -> { lockedFile = null; status = "import_error" to true }
+                    ImportCheck.Unreadable -> { lockedFile = null; vm.endImport(); status = "import_error" to true }
                 }
             }
             val importLauncher = rememberLockAwareLauncher(
@@ -287,7 +293,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                         elevation = ButtonDefaults.buttonElevation(0.dp)
                     ) { Text(t(tr, "export_data"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     Button(
-                        onClick   = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                        onClick   = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/zip", "application/octet-stream")) },
                         modifier  = Modifier.weight(1f).height(44.dp),
                         colors    = ButtonDefaults.buttonColors(containerColor = th.fg.copy(alpha = 0.08f), contentColor = th.fg),
                         shape     = RoundedCornerShape(12.dp),
@@ -305,15 +311,16 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
 
             if (showExport) {
-                ExportBackupDialog(tr, th, onDismiss = { showExport = false }) { password ->
+                ExportBackupDialog(tr, th, onDismiss = { showExport = false }) { password, photos ->
                     showExport = false
-                    val name = "flowi_backup_${todayIso()}"
-                    if (password.isEmpty()) exportPlain.launch("$name.json")
+                    withPhotos = photos
+                    val name = (if (photos) "flowi_full_" else "flowi_backup_") + todayIso()
+                    if (password.isEmpty()) { if (photos) exportZip.launch("$name.zip") else exportPlain.launch("$name.json") }
                     else { exportPassword = password; exportEncrypted.launch("$name.flowi") }
                 }
             }
             lockedFile?.let { bytes ->
-                BackupPasswordDialog(passwordError, tr, th, onDismiss = { lockedFile = null; passwordError = null }) { pw ->
+                BackupPasswordDialog(passwordError, tr, th, onDismiss = { lockedFile = null; passwordError = null; vm.endImport() }) { pw ->
                     scope.launch { handle(vm.checkImport(bytes, pw), bytes) }
                 }
             }
@@ -322,7 +329,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             pendingImport?.let { json ->
                 ConfirmDialog(t(tr, "import_confirm"), tr, th) { ok ->
                     pendingImport = null
-                    if (!ok) return@ConfirmDialog
+                    if (!ok) { vm.endImport(); return@ConfirmDialog }
                     // Written in one transaction and verified before it commits
                     scope.launch {
                         val report = vm.import(json)
@@ -392,7 +399,12 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                     selectedKey = ab.keep.toString(),
                     th          = th
                 ) { vm.setAutoKeep(it.toInt()) }
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(t(tr, "auto_backup_photos"), color = th.fg, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                    Switch(ab.photos, { vm.setAutoPhotos(it) }, colors = SwitchDefaults.colors(checkedThumbColor = th.bg, checkedTrackColor = th.accent))
+                }
+                Spacer(Modifier.height(6.dp))
                 // shown once the saved password has been loaded
                 pwField?.let { loaded ->
                     PasswordField(loaded, t(tr, "auto_backup_password"), th) { pwField = it; vm.setAutoPassword(it) }

@@ -28,7 +28,7 @@ class AutoBackupWorker(context: Context, params: WorkerParameters) : CoroutineWo
         val folder = c.settings.get(SettingKeys.AUTO_BACKUP_TREE_URI)
             ?.let { DocumentTreeFolder.open(applicationContext, Uri.parse(it)) }
         val outcome = runCatching {
-            AutoBackupRunner(c.backup, c.settings, c.clock).run(folder, force = inputData.getBoolean(KEY_FORCE, false))
+            AutoBackupRunner(c.backup, c.settings, c.clock, photoFiles = { c.photoFiles() }).run(folder, force = inputData.getBoolean(KEY_FORCE, false))
         }.onFailure { Log.e("Flowi", "Automatic backup crashed", it) }.getOrNull()
         Log.i("Flowi", "Automatic backup: $outcome")
         // A failure is recorded for Settings; tomorrow's run tries again.
@@ -73,7 +73,9 @@ class DocumentTreeFolder private constructor(
 
     override fun listNames(): List<String> = dir.listFiles().mapNotNull { it.name }
 
-    override fun write(name: String, bytes: ByteArray) {
+    override fun write(name: String, bytes: ByteArray) = write(name) { out -> out.use { it.write(bytes) } }
+
+    override fun write(name: String, block: (java.io.OutputStream) -> Unit) {
         val file = dir.findFile(name)
             ?: dir.createFile(MIME_BINARY, name)
             ?: error("could not create $name")
@@ -83,7 +85,7 @@ class DocumentTreeFolder private constructor(
         val out = runCatching { context.contentResolver.openOutputStream(file.uri, "wt") }.getOrNull()
             ?: context.contentResolver.openOutputStream(file.uri, "w")
             ?: error("no stream")
-        out.use { it.write(bytes) }
+        out.use(block)
     }
 
     override fun delete(name: String): Boolean = dir.findFile(name)?.delete() ?: false
