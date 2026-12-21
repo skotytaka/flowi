@@ -18,7 +18,6 @@ import app.flowi.domain.model.Txn
 import app.flowi.domain.model.sumMoney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
@@ -31,7 +30,7 @@ import java.util.Locale
 // The Stats screen button builds a plain-text summary of the user's budget,
 // prepends the localized prompt (so the answer arrives in the app language),
 // and sends it to the provider chosen in Settings with the user's own API key.
-// This is the only network traffic the app makes.
+// Requests and answers per provider are in AiProtocol.
 
 val kAiProviders = linkedMapOf(
     "gemini" to "Gemini",
@@ -149,54 +148,14 @@ object Ai {
         return sb.toString().take(11000)
     }
 
-    suspend fun analyze(provider: String, apiKey: String, prompt: String): Result<String> =
+    suspend fun analyze(provider: String, apiKey: String, prompt: String): Result<String> = ask(provider, apiKey, prompt)
+
+    /** Sends one request to [provider] and returns the answer text. */
+    suspend fun ask(provider: String, apiKey: String, prompt: String, image: String? = null, schema: JSONObject? = null): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                when (provider) {
-                    "openai" -> {
-                        val body = JSONObject()
-                            .put("model", "gpt-4o-mini")
-                            .put("messages", JSONArray().put(
-                                JSONObject().put("role", "user").put("content", prompt)
-                            ))
-                        val resp = post(
-                            "https://api.openai.com/v1/chat/completions",
-                            mapOf("Authorization" to "Bearer $apiKey"),
-                            body
-                        )
-                        JSONObject(resp).getJSONArray("choices").getJSONObject(0)
-                            .getJSONObject("message").getString("content")
-                    }
-                    "claude" -> {
-                        val body = JSONObject()
-                            .put("model", "claude-haiku-4-5")
-                            .put("max_tokens", 1500)
-                            .put("messages", JSONArray().put(
-                                JSONObject().put("role", "user").put("content", prompt)
-                            ))
-                        val resp = post(
-                            "https://api.anthropic.com/v1/messages",
-                            mapOf("x-api-key" to apiKey, "anthropic-version" to "2023-06-01"),
-                            body
-                        )
-                        JSONObject(resp).getJSONArray("content").getJSONObject(0).getString("text")
-                    }
-                    else -> { // gemini (default)
-                        val body = JSONObject().put("contents", JSONArray().put(
-                            JSONObject().put("parts", JSONArray().put(
-                                JSONObject().put("text", prompt)
-                            ))
-                        ))
-                        val resp = post(
-                            "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent",
-                            mapOf("x-goog-api-key" to apiKey),
-                            body
-                        )
-                        JSONObject(resp).getJSONArray("candidates").getJSONObject(0)
-                            .getJSONObject("content").getJSONArray("parts")
-                            .getJSONObject(0).getString("text")
-                    }
-                }
+                val call = AiProtocol.call(provider, apiKey, prompt, image, schema)
+                AiProtocol.answer(provider, post(call.url, call.headers, call.body))
             }
         }
 
