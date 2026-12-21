@@ -88,6 +88,7 @@ class BudgetRepositoryTest {
     @Test fun `names are unique among active categories`() = runBlocking {
         pct("Food", 10)
         assertEquals(SaveCategoryResult.DUPLICATE_NAME, pct(" Food ", 10))
+        assertEquals("letter case does not make another category", SaveCategoryResult.DUPLICATE_NAME, pct("fOOD", 10))
         assertEquals(SaveCategoryResult.INVALID, pct("  ", 10))
     }
 

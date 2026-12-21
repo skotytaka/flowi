@@ -332,8 +332,7 @@ class BudgetRepository(
             val all = categories.all().map { it.toDomain() }
             val existing = editId?.let { id -> all.firstOrNull { it.id == id } ?: return@withTransaction SaveCategoryResult.NOT_FOUND }
             if (existing != null && (existing.isArchived || existing.isUnallocated)) return@withTransaction SaveCategoryResult.NOT_FOUND
-            val clash = categories.activeByName(n)
-            if (clash != null && clash.id != editId) return@withTransaction SaveCategoryResult.DUPLICATE_NAME
+            if (all.any { it.isActive && it.id != editId && it.name.equals(n, ignoreCase = true) }) return@withTransaction SaveCategoryResult.DUPLICATE_NAME
             if (mode == CategoryMode.PERCENTAGE && !BudgetCalculator.fitsPercentCap(all, editId, valueBps)) {
                 return@withTransaction SaveCategoryResult.OVER_PERCENT_CAP
             }
@@ -385,7 +384,7 @@ class BudgetRepository(
         val existing = editId?.let { id -> all.firstOrNull { it.id == id } ?: return@withTransaction SaveCategoryResult.NOT_FOUND }
         if (existing != null && (existing.isArchived || existing.isUnallocated)) return@withTransaction SaveCategoryResult.NOT_FOUND
         if (editId == parentId || all.any { it.parentId != null && it.parentId == editId }) return@withTransaction SaveCategoryResult.INVALID
-        if (categories.activeByName(name)?.let { it.id != editId } == true) return@withTransaction SaveCategoryResult.DUPLICATE_NAME
+        if (all.any { it.isActive && it.id != editId && it.name.equals(name, ignoreCase = true) }) return@withTransaction SaveCategoryResult.DUPLICATE_NAME
         val row = Category(
             id = existing?.id ?: 0L, name = name, mode = CategoryMode.PERCENTAGE, kind = parent.kind,
             sortOrder = existing?.sortOrder ?: (categories.maxActiveSortOrder() + 1), parentId = parentId,
