@@ -29,6 +29,8 @@ import app.flowi.domain.model.Money
 import app.flowi.data.repository.CategoryDeletion
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.EntryDraft
+import app.flowi.domain.model.EntryExtras
+import app.flowi.data.repository.TagRemoval
 import app.flowi.domain.model.PendingOccurrence
 import app.flowi.domain.model.RecurringRule
 import app.flowi.data.repository.RuleDeletion
@@ -110,23 +112,43 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     fun isForeign(accountId: Long?): Boolean =
         data.value.account(accountId)?.currency?.let { it != converter.value.main } ?: false
 
-    fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.addIncome(source, amount, date, accountId) }
+    fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras()) =
+        viewModelScope.launch { repo.addIncome(source, amount, date, accountId, extras) }
 
-    fun addExpense(categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId); notifyChange() }
+    fun addExpense(
+        categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras(),
+    ) = viewModelScope.launch { repo.addExpense(categoryId, amount, description, date, accountId, extras); notifyChange() }
 
-    fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId); notifyChange() }
+    fun addSplitExpense(parts: List<Pair<Long, Money>>, description: String, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras()) =
+        viewModelScope.launch { repo.addSplitExpense(parts, description, date, accountId = accountId, extras = extras); notifyChange() }
 
     /** A category may have just run out (notification, if turned on). */
     private suspend fun notifyChange() { runCatching { c.notifier.afterChange() } }
 
-    fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date, accountId) }
+    fun updateExpense(id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null, extras: EntryExtras? = null) =
+        viewModelScope.launch { repo.updateExpense(id, categoryId, amount, description, date, accountId, extras) }
 
-    fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null) =
-        viewModelScope.launch { repo.updateIncome(id, source, amount, date, accountId) }
+    fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras? = null) =
+        viewModelScope.launch { repo.updateIncome(id, source, amount, date, accountId, extras) }
+
+    // ── Tags ──
+
+    /** Finds or creates the tag, then hands back its id. */
+    fun tagNamed(name: String, onResult: (Long) -> Unit) = viewModelScope.launch { c.tags.getOrCreate(name)?.let(onResult) }
+
+    fun renameTag(id: Long, name: String, onResult: (Boolean) -> Unit) = viewModelScope.launch { onResult(c.tags.rename(id, name)) }
+
+    fun mergeTags(from: Long, into: Long) = viewModelScope.launch {
+        c.tags.merge(from, into)?.let { _undo.emit(UndoAction.TagRemoved(it)) }
+    }
+
+    fun deleteTag(id: Long) = viewModelScope.launch {
+        c.tags.delete(id)?.let { _undo.emit(UndoAction.TagRemoved(it)) }
+    }
+
+    /** Totals per tag in the main currency. */
+    fun tagTotals(p: BudgetPeriod): List<app.flowi.domain.budget.TagTotal> =
+        app.flowi.domain.budget.tagTotals(inMain.value.data, PeriodFilter(p, settings.value.monthResetDay, c.clock))
 
     // ── Accounts ──
 
@@ -226,6 +248,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
             is UndoAction.CategoryRemoved -> repo.undoDeleteCategory(action.deletion)
             is UndoAction.AccountRemoved -> c.accounts.undoDelete(action.deletion)
             is UndoAction.TransferRemoved -> c.transfers.restore(action.transfer)
+            is UndoAction.TagRemoved -> c.tags.restore(action.removal)
             is UndoAction.RuleRemoved -> c.recurring.restore(action.deletion)
             is UndoAction.OccurrenceSkipped -> c.recurring.unskip(action.occurrenceId)
         }
@@ -250,6 +273,10 @@ sealed interface UndoAction {
 
     data class TransferRemoved(val transfer: Transfer) : UndoAction {
         override val messageKey get() = "deleted_transfer"
+    }
+
+    data class TagRemoved(val removal: TagRemoval) : UndoAction {
+        override val messageKey get() = if (removal.mergedInto != null) "merged_tag" else "deleted_tag"
     }
 
     data class RuleRemoved(val deletion: RuleDeletion) : UndoAction {

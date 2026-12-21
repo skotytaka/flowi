@@ -340,6 +340,15 @@ interface TagDao {
     @Query("DELETE FROM txn_tag WHERE txn_id = :txnId")
     suspend fun clearTxnTags(txnId: Long)
 
+    @Query("DELETE FROM txn_tag WHERE txn_id = :txnId AND tag_id = :tagId")
+    suspend fun deleteTxnTag(txnId: Long, tagId: Long)
+
+    @Query("DELETE FROM rule_tag WHERE rule_id = :ruleId AND tag_id = :tagId")
+    suspend fun deleteRuleTag(ruleId: Long, tagId: Long)
+
+    @Query("DELETE FROM template_tag WHERE template_id = :templateId AND tag_id = :tagId")
+    suspend fun deleteTemplateTag(templateId: Long, tagId: Long)
+
     @Query("SELECT * FROM txn_tag WHERE tag_id = :tagId")
     suspend fun txnTagsOf(tagId: Long): List<TxnTagEntity>
 

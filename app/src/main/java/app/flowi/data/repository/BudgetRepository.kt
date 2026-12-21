@@ -21,6 +21,7 @@ import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.Category
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
+import app.flowi.domain.model.EntryExtras
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.TxnType
@@ -120,7 +121,7 @@ class BudgetRepository(
     private fun dateOrToday(date: String) = normalizeDate(date) ?: todayIso(clock)
 
     /** Ignored (returns null) when the amount is not positive. Empty date = today. */
-    suspend fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null): Long? {
+    suspend fun addIncome(source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras()): Long? {
         if (!amount.isPositive) return null
         return db.withTransaction {
             val account = accountFor(accountId)
@@ -130,18 +131,28 @@ class BudgetRepository(
                     type = TxnType.INCOME.key, categoryId = null, source = source.trim().ifBlank { "N/A" },
                     amountMinor = amount.minor, description = "", date = dateOrToday(date),
                     seq = txns.maxSeq(TxnType.INCOME.key) + 1, accountId = account,
+                    note = extras.note.trim(), place = extras.place.trim(), photoPath = extras.photoPath,
                 )
-            )
+            ).also { setTags(it, extras.tags) }
         }
     }
 
     /** Ignored (returns null) when the amount is not positive or the category does not exist. */
-    suspend fun addExpense(categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null): Long? =
-        addSplitExpense(listOf(categoryId to amount), description, date, splitGroup = "", accountId = accountId)?.firstOrNull()
+    suspend fun addExpense(
+        categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null, extras: EntryExtras = EntryExtras(),
+    ): Long? =
+        addSplitExpense(listOf(categoryId to amount), description, date, splitGroup = "", accountId = accountId, extras = extras)?.firstOrNull()
+
+    /** Replaces the tags of an entry; unknown ids are ignored. Runs inside a transaction. */
+    private suspend fun setTags(txnId: Long, tags: List<Long>) {
+        tagDao.clearTxnTags(txnId)
+        tagDao.insertTxnTags(tags.distinct().filter { tagDao.byId(it) != null }.map { TxnTagEntity(txnId, it) })
+    }
 
     /**
      * Several parts of one purchase, each in its own category, saved together.
      * All parts must be positive; returns the new ids, or null if nothing was saved.
+     * Note, place and tags go on every part; a photo only on the first.
      */
     suspend fun addSplitExpense(
         parts: List<Pair<Long, Money>>,
@@ -149,6 +160,7 @@ class BudgetRepository(
         date: String,
         splitGroup: String = "s${clock.millis()}",
         accountId: Long? = null,
+        extras: EntryExtras = EntryExtras(),
     ): List<Long>? {
         if (parts.isEmpty() || parts.any { !it.second.isPositive }) return null
         val day = dateOrToday(date)
@@ -157,21 +169,26 @@ class BudgetRepository(
             val account = accountFor(accountId)
             rememberAccount(account)
             var seq = txns.maxSeq(TxnType.EXPENSE.key)
-            parts.map { (cat, amount) ->
+            parts.mapIndexed { i, (cat, amount) ->
                 txns.insert(
                     TxnEntity(
                         type = TxnType.EXPENSE.key, categoryId = cat, amountMinor = amount.minor,
                         description = description, date = day, splitGroup = splitGroup, seq = ++seq,
-                        accountId = account,
+                        accountId = account, note = extras.note.trim(), place = extras.place.trim(),
+                        photoPath = if (i == 0) extras.photoPath else "",
                     )
-                )
+                ).also { setTags(it, extras.tags) }
             }
         }
     }
 
-    /** A blank or unreadable date keeps the old one. Ignored when the amount is not positive. */
+    /**
+     * A blank or unreadable date keeps the old one, [extras] = null keeps note,
+     * tags, place and photo. Ignored when the amount is not positive.
+     */
     suspend fun updateExpense(
         id: Long, categoryId: Long, amount: Money, description: String, date: String, accountId: Long? = null,
+        extras: EntryExtras? = null,
     ): Boolean {
         if (!amount.isPositive) return false
         return db.withTransaction {
@@ -181,17 +198,21 @@ class BudgetRepository(
                 old.copy(
                     categoryId = categoryId, amountMinor = amount.minor, description = description,
                     date = normalizeDate(date) ?: old.date, accountId = movedTo(old.accountId, accountId),
-                )
+                ).with(extras)
             )
+            extras?.let { setTags(id, it.tags) }
             true
         }
     }
+
+    private fun TxnEntity.with(x: EntryExtras?): TxnEntity =
+        if (x == null) this else copy(note = x.note.trim(), place = x.place.trim(), photoPath = x.photoPath)
 
     /** An edited entry may move to another active account; anything else keeps the old one. */
     private suspend fun movedTo(old: Long, requested: Long?): Long =
         requested?.takeIf { it != old }?.let { id -> accounts.byId(id)?.takeIf { it.archivedAt == 0L }?.id } ?: old
 
-    suspend fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null): Boolean {
+    suspend fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras? = null): Boolean {
         if (!amount.isPositive) return false
         return db.withTransaction {
             val old = txns.byId(id) ?: return@withTransaction false
@@ -200,8 +221,9 @@ class BudgetRepository(
                 old.copy(
                     source = source.trim().ifBlank { "N/A" }, amountMinor = amount.minor,
                     date = normalizeDate(date) ?: old.date, accountId = movedTo(old.accountId, accountId),
-                )
+                ).with(extras)
             )
+            extras?.let { setTags(id, it.tags) }
             true
         }
     }

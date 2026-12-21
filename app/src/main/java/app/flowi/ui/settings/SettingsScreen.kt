@@ -40,6 +40,7 @@ import app.flowi.flowiViewModelFactory
 import app.flowi.ui.rates.ConverterDialog
 import app.flowi.ui.rates.RatesSection
 import app.flowi.ui.recurring.RecurringSection
+import app.flowi.ui.tags.TagsSection
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.rates.RatesViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -162,6 +163,8 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
         item(key = "rates") { RatesSection(ratesVm, th, tr) { showConverter = true } }
 
         item(key = "recurring") { RecurringSection(budgetVm, st.language, th, tr) }
+
+        item(key = "tags") { TagsSection(budgetVm, th, tr, sym) }
 
         item(key = "notifications") { NotificationsSection(vm, th, tr) }
 

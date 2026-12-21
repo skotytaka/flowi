@@ -206,3 +206,16 @@ data class RecurringRule(
 
 /** A recurring date waiting in the inbox (rule in "ask me" mode, or something it needs was archived). */
 data class PendingOccurrence(val id: Long, val date: String, val rule: RecurringRule)
+
+/** The optional parts of an entry, shared by every add and edit dialog. */
+data class EntryExtras(
+    val note: String = "",
+    val tags: List<Long> = emptyList(),
+    val place: String = "",
+    /** File name of a photo in app storage, "" = none. */
+    val photoPath: String = "",
+)
+
+val Txn.extras: EntryExtras get() = EntryExtras(note, tags, place, photoPath)
+val EntryDraft.extras: EntryExtras get() = EntryExtras(note, tags, place, photoPath)
+fun EntryDraft.with(x: EntryExtras): EntryDraft = copy(note = x.note, tags = x.tags, place = x.place, photoPath = x.photoPath)

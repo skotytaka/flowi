@@ -13,6 +13,10 @@ import app.flowi.domain.model.Money
 import app.flowi.domain.model.Percent
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.EntryDraft
+import app.flowi.domain.model.EntryExtras
+import app.flowi.domain.model.extras
+import app.flowi.domain.model.with
+import app.flowi.ui.entry.EntryExtrasFields
 import app.flowi.domain.model.TxnType
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.domain.currency.Currencies
@@ -109,13 +113,14 @@ fun IncomeDialog(
     var source    by remember { mutableStateOf(draft?.text ?: "") }
     var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
     var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
+    var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
     val data by vm.data.collectAsState()
     var account by rememberEntryAccount(vm, draft?.accountId)
     AlertDialog(
         onDismissRequest = onDismiss,
         title  = { Text(title ?: t(tr,"add_income"), color = th.fg, fontWeight = FontWeight.Bold) },
         text   = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccountPicker(data, account, th, tr) { account = it }
                 OutlinedTextField(
                     value = amountStr, onValueChange = { amountStr = it },
@@ -135,6 +140,7 @@ fun IncomeDialog(
                     value = dateStr, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
+                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
             }
         },
         confirmButton = {
@@ -143,8 +149,8 @@ fun IncomeDialog(
                 if (onSubmit != null) {
                     if (!amt.isPositive) return@TextButton
                     onSubmit((draft ?: EntryDraft()).copy(type = TxnType.INCOME, amount = amt, categoryId = null,
-                        accountId = account, text = source, date = dateStr))
-                } else vm.addIncome(source, amt, dateStr, account)  // ignored unless positive; "" = today
+                        accountId = account, text = source, date = dateStr).with(extras))
+                } else vm.addIncome(source, amt, dateStr, account, extras)  // ignored unless positive; "" = today
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -315,6 +321,7 @@ fun SpendDialog(
     var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
     var desc      by remember { mutableStateOf(draft?.text ?: "") }
     var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
+    var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
     var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
@@ -339,7 +346,7 @@ fun SpendDialog(
         },
         text   = {
             Column(
-                Modifier.shakeOnTrigger(shakeTick),
+                Modifier.shakeOnTrigger(shakeTick).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Category picker — only for quick-add
@@ -407,6 +414,7 @@ fun SpendDialog(
                     value = dateStr, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
+                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
             }
         },
         confirmButton  = {
@@ -419,8 +427,8 @@ fun SpendDialog(
                 if (onSubmit != null) {
                     if (!amtVal.isPositive) return@TextButton
                     onSubmit((draft ?: EntryDraft()).copy(type = TxnType.EXPENSE, amount = amtVal, categoryId = target,
-                        accountId = account, text = desc, date = dateStr))
-                } else vm.addExpense(target, amtVal, desc, dateStr, account)   // ignored unless positive
+                        accountId = account, text = desc, date = dateStr).with(extras))
+                } else vm.addExpense(target, amtVal, desc, dateStr, account, extras)   // ignored unless positive
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -452,6 +460,7 @@ fun EditExpenseDialog(
     var desc      by remember { mutableStateOf(expense.description) }
     var date      by remember { mutableStateOf(expense.date) }
     var account   by remember { mutableStateOf(expense.accountId) }
+    var extras    by remember { mutableStateOf(expense.extras) }
     var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
@@ -471,7 +480,7 @@ fun EditExpenseDialog(
         title  = { Text(t(tr,"edit_expense"), color = th.fg, fontWeight = FontWeight.Bold) },
         text   = {
             Column(
-                Modifier.shakeOnTrigger(shakeTick),
+                Modifier.shakeOnTrigger(shakeTick).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box {
@@ -523,6 +532,7 @@ fun EditExpenseDialog(
                     value = date, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { date = it }
+                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
             }
         },
         confirmButton  = {
@@ -535,7 +545,7 @@ fun EditExpenseDialog(
                 vm.updateExpense(
                     expense.id, category,
                     Money.parse(amountStr) ?: expense.amount,
-                    desc, date.ifBlank { expense.date }, account
+                    desc, date.ifBlank { expense.date }, account, extras
                 )
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
@@ -561,13 +571,14 @@ fun EditIncomeDialog(
     var amountStr by remember { mutableStateOf(income.amount.toInputString()) }
     var date      by remember { mutableStateOf(income.date) }
     var account   by remember { mutableStateOf(income.accountId) }
+    var extras    by remember { mutableStateOf(income.extras) }
     val data by vm.data.collectAsState()
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title  = { Text(t(tr,"edit_income"), color = th.fg, fontWeight = FontWeight.Bold) },
         text   = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlinedTextField(
                     value = source, onValueChange = { source = it }, label = { Text(t(tr,"source")) },
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
@@ -583,6 +594,7 @@ fun EditIncomeDialog(
                     value = date, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { date = it }
+                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
             }
         },
         confirmButton  = {
@@ -590,7 +602,7 @@ fun EditIncomeDialog(
                 vm.updateIncome(
                     income.id, source,
                     Money.parse(amountStr) ?: income.amount,
-                    date.ifBlank { income.date }, account
+                    date.ifBlank { income.date }, account, extras
                 )
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
@@ -648,6 +660,7 @@ fun SplitExpenseDialog(
     }
     var desc    by remember { mutableStateOf("") }
     var dateStr by remember { mutableStateOf("") }            // "" = today
+    var extras  by remember { mutableStateOf(EntryExtras()) }
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
@@ -772,6 +785,7 @@ fun SplitExpenseDialog(
                     value = dateStr, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
+                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
 
                 // Live total: "12.00 + 5.50 = 17.50 $"
                 Box(
@@ -799,7 +813,7 @@ fun SplitExpenseDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                vm.addSplitExpense(parts.mapIndexed { i, p -> p.first to amounts[i] }, desc, dateStr, account)
+                vm.addSplitExpense(parts.mapIndexed { i, p -> p.first to amounts[i] }, desc, dateStr, account, extras)
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },

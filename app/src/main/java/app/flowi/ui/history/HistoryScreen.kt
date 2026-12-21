@@ -29,6 +29,7 @@ import app.flowi.ui.dialogs.EditExpenseDialog
 import app.flowi.ui.dialogs.EditIncomeDialog
 import app.flowi.ui.dialogs.catDisplay
 import app.flowi.ui.strings.t
+import app.flowi.ui.tags.tagText
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
 import app.flowi.ui.theme.kGood
@@ -44,6 +45,8 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
     val multiAccount = data.accounts.size > 1
     fun accountCur(t: Txn) = data.account(t.accountId)?.currency ?: ""
     fun accountPrefix(t: Txn) = if (multiAccount) (data.account(t.accountId)?.name ?: "?") + " · " else ""
+
+    fun tagSuffix(t: Txn) = tagText(t.tags, data.tags).let { if (it.isEmpty()) "" else " · $it" }
 
     LaunchedEffect(seg) { filterKey = null }
 
@@ -128,7 +131,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             title       = expName(exp),
                             // v0.9.3: parts of a split expense are marked with ⇄
                             subtitle    = (if (exp.splitGroup.isNotBlank()) "⇄ " else "") + accountPrefix(exp) +
-                                          "${exp.description.ifBlank { "—" }} · ${exp.date}",
+                                          "${exp.description.ifBlank { "—" }} · ${exp.date}" + tagSuffix(exp),
                             amountText  = "−${exp.amount.inCurrency(accountCur(exp))}",
                             amountColor = kBad,
                             th          = th,
@@ -141,7 +144,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                     items(shownInc, key = { "i${it.id}" }) { inc ->
                         HistoryRow(
                             title       = inc.source,
-                            subtitle    = accountPrefix(inc) + inc.date,
+                            subtitle    = accountPrefix(inc) + inc.date + tagSuffix(inc),
                             amountText  = "+${inc.amount.inCurrency(accountCur(inc))}",
                             amountColor = kGood,
                             th          = th,

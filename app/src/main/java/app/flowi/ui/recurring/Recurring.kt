@@ -226,6 +226,7 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
     var category by remember { mutableStateOf(existing?.categoryId ?: data.active.firstOrNull()?.id ?: data.unallocated?.id) }
     var text by remember { mutableStateOf(existing?.text ?: "") }
     var note by remember { mutableStateOf(existing?.note ?: "") }
+    var tags by remember { mutableStateOf(existing?.tags ?: emptyList()) }
     var frequency by remember { mutableStateOf(existing?.schedule?.frequency ?: Frequency.MONTHLY) }
     var intervalStr by remember { mutableStateOf("${existing?.schedule?.interval ?: 1}") }
     var startStr by remember { mutableStateOf(existing?.schedule?.start?.toString() ?: today) }
@@ -251,7 +252,7 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
         type = type, amount = amount, accountId = account!!, categoryId = if (type == TxnType.EXPENSE) category else null,
         text = text, note = note, frequency = frequency, interval = interval, weekday = weekday, monthDay = monthDay,
         startDate = start.toString(), endDate = end, maxCount = count, mode = mode,
-        tags = existing?.tags ?: emptyList(),
+        tags = tags,
     ) else null
     val preview = input?.let { i ->
         runCatching {
@@ -302,6 +303,8 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
                     value = note, onValueChange = { note = it }, label = { Text(t(tr, "note")) },
                     colors = otfColors(th), shape = RoundedCornerShape(12.dp), maxLines = 3
                 )
+
+                app.flowi.ui.tags.TagPicker(tags, vm, th, tr) { tags = it }
 
                 Text(t(tr, "rec_repeat"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                 SegmentedToggle(
