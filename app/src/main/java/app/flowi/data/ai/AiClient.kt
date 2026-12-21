@@ -62,8 +62,8 @@ object Ai {
         val monthFilter = PeriodFilter(BudgetPeriod.MONTH, settings.monthResetDay, clock)
         val (mStart, mEnd) = monthFilter.monthRange
         val byId = data.categories.associateBy { it.id }
-        fun catName(t: Txn) = byId[t.categoryId]?.let { if (it.isUnallocated) "Unallocated" else it.name } ?: "?"
-        fun isSaving(t: Txn) = byId[t.categoryId]?.kind == CategoryKind.SAVING
+        fun catName(t: Txn) = byId[t.categoryId]?.let { if (it.isUnallocated) "Unallocated" else (it.parentId?.let { p -> byId[p]?.name + " / " } ?: "") + it.name } ?: "?"
+        fun isSaving(t: Txn) = data.budgetCategory(t.categoryId)?.kind == CategoryKind.SAVING
         fun wd(date: String) = parseIsoDate(date)?.dayOfWeek?.getDisplayName(TextStyle.SHORT, Locale.US) ?: "?"
         fun m(v: Money) = v.toString()
         val today = todayIso(clock)

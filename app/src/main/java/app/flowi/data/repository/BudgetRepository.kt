@@ -35,7 +35,20 @@ const val UNALLOCATED_NAME = "__unallocated__"
 enum class SaveCategoryResult { SAVED, INVALID, DUPLICATE_NAME, OVER_PERCENT_CAP, NOT_FOUND }
 
 /** What deleting a category did, so it can be undone. */
-data class CategoryDeletion(val category: Category, val archived: Boolean)
+data class CategoryDeletion(
+    val category: Category,
+    val archived: Boolean,
+    /** Its subcategories as they were (moved up, archived or deleted with it). */
+    val children: List<Category> = emptyList(),
+)
+
+/** What happens to the subcategories of a deleted category. */
+enum class ChildrenAction {
+    /** They become categories of their own at 0 % until the user sets a rule. */
+    MOVE_UP,
+    /** They go with the parent. */
+    TOGETHER,
+}
 
 /**
  * Categories and entries. Every change is one targeted write by id; the
@@ -266,15 +279,17 @@ class BudgetRepository(
         fixedAmount: Money,
         overdraft: Boolean,
         kind: CategoryKind,
+        parentId: Long? = null,
     ): SaveCategoryResult {
         val n = name.trim()
         if (n.isEmpty() || mode == CategoryMode.UNALLOCATED) return SaveCategoryResult.INVALID
+        if (parentId != null) return saveChild(editId, n, parentId)
         if (mode == CategoryMode.PERCENTAGE && valueBps <= 0) return SaveCategoryResult.INVALID
         if (mode.isFixed && !fixedAmount.isPositive) return SaveCategoryResult.INVALID
         return db.withTransaction {
             val all = categories.all().map { it.toDomain() }
             val existing = editId?.let { id -> all.firstOrNull { it.id == id } ?: return@withTransaction SaveCategoryResult.NOT_FOUND }
-            if (existing != null && !existing.isActive) return@withTransaction SaveCategoryResult.NOT_FOUND
+            if (existing != null && (existing.isArchived || existing.isUnallocated)) return@withTransaction SaveCategoryResult.NOT_FOUND
             val clash = categories.activeByName(n)
             if (clash != null && clash.id != editId) return@withTransaction SaveCategoryResult.DUPLICATE_NAME
             if (mode == CategoryMode.PERCENTAGE && !BudgetCalculator.fitsPercentCap(all, editId, valueBps)) {
@@ -294,23 +309,49 @@ class BudgetRepository(
     }
 
     /**
+     * A subcategory: only a name and a parent, the money rule stays on the
+     * parent. One level only, so a category with subcategories of its own
+     * (archived ones too) cannot become one.
+     */
+    private suspend fun saveChild(editId: Long?, name: String, parentId: Long): SaveCategoryResult = db.withTransaction {
+        val all = categories.all().map { it.toDomain() }
+        val parent = all.firstOrNull { it.id == parentId && it.isActive } ?: return@withTransaction SaveCategoryResult.INVALID
+        val existing = editId?.let { id -> all.firstOrNull { it.id == id } ?: return@withTransaction SaveCategoryResult.NOT_FOUND }
+        if (existing != null && (existing.isArchived || existing.isUnallocated)) return@withTransaction SaveCategoryResult.NOT_FOUND
+        if (editId == parentId || all.any { it.parentId != null && it.parentId == editId }) return@withTransaction SaveCategoryResult.INVALID
+        if (categories.activeByName(name)?.let { it.id != editId } == true) return@withTransaction SaveCategoryResult.DUPLICATE_NAME
+        val row = Category(
+            id = existing?.id ?: 0L, name = name, mode = CategoryMode.PERCENTAGE, kind = parent.kind,
+            sortOrder = existing?.sortOrder ?: (categories.maxActiveSortOrder() + 1), parentId = parentId,
+        ).toEntity()
+        if (existing == null) categories.insert(row) else categories.update(row)
+        SaveCategoryResult.SAVED
+    }
+
+    /**
      * A category that still has expenses is archived (hidden, but its expenses
      * stay in history and stats); an empty one is deleted. The Unallocated row
      * cannot be deleted. Returns what happened, for undo.
      */
-    suspend fun deleteCategory(id: Long): CategoryDeletion? = db.withTransaction {
+    suspend fun deleteCategory(id: Long, children: ChildrenAction = ChildrenAction.TOGETHER): CategoryDeletion? = db.withTransaction {
         val row = categories.byId(id) ?: return@withTransaction null
         if (row.isUnallocated || row.archivedAt != 0L) return@withTransaction null
-        if (txns.countInCategory(id) > 0 || recurring.rulesInCategory(id) > 0) {
-            // archived_at must be unique per name: use the clock, but never reuse a value
-            val stamp = maxOf(clock.millis(), categories.maxArchivedAt() + 1)
-            categories.update(row.copy(archivedAt = stamp))
-            CategoryDeletion(row.toDomain(), archived = true)
-        } else {
-            categories.deleteById(id)
-            CategoryDeletion(row.toDomain(), archived = false)
+        val kids = categories.all().filter { it.parentId == id }
+        // archived_at must be unique per name: use the clock, but never reuse a value
+        var stamp = maxOf(clock.millis(), categories.maxArchivedAt() + 1)
+        when (children) {
+            // archived ones follow too: nothing may point at a deleted parent
+            ChildrenAction.MOVE_UP -> kids.forEach { categories.update(it.copy(parentId = null)) }
+            ChildrenAction.TOGETHER -> kids.forEach { k ->
+                if (k.archivedAt == 0L) { if (inUse(k.id)) categories.update(k.copy(archivedAt = stamp++)) else categories.deleteById(k.id) }
+            }
         }
+        val archived = inUse(id) || categories.all().any { it.parentId == id }
+        if (archived) categories.update(row.copy(archivedAt = stamp)) else categories.deleteById(id)
+        CategoryDeletion(row.toDomain(), archived, kids.map { it.toDomain() })
     }
+
+    private suspend fun inUse(id: Long) = txns.countInCategory(id) > 0 || recurring.rulesInCategory(id) > 0
 
     /**
      * Undo [deleteCategory]. Fails (false) if an active category with the same
@@ -323,6 +364,11 @@ class BudgetRepository(
                 categories.update(row.copy(archivedAt = 0L))
             } else {
                 categories.insert(d.category.toEntity())
+            }
+            d.children.forEach { k ->
+                val now = categories.byId(k.id)
+                if (now == null) categories.insert(k.toEntity())
+                else categories.update(now.copy(parentId = k.parentId, archivedAt = k.archivedAt))
             }
         }
     }.isSuccess
@@ -370,24 +416,33 @@ class BudgetRepository(
 
     suspend fun previewCategory(id: Long, converter: MoneyConverter): DeletePreview {
         val data = snapshot()
-        return preview(data, data.txns.filter { it.isExpense && it.categoryId == id }, converter)
+        val ids = data.categories.filter { it.id == id || it.parentId == id }.map { it.id }.toSet()
+        return preview(data, data.txns.filter { it.isExpense && it.categoryId in ids }, converter)
     }
 
     /**
-     * Deletes the category's expenses and, if [alsoCategory], the category
-     * itself (never the Unallocated row).
+     * Deletes the expenses of the category and its subcategories and, if
+     * [alsoCategory], the categories themselves (never the Unallocated row).
+     * One that a recurring rule still uses is archived instead.
      */
     suspend fun deleteCategoryData(id: Long, alsoCategory: Boolean) = db.withTransaction {
         val row = categories.byId(id) ?: return@withTransaction
-        txns.deleteInCategory(id)
-        if (alsoCategory && !row.isUnallocated) categories.deleteById(id)
+        val kids = categories.all().filter { it.parentId == id }
+        (kids + row).forEach { txns.deleteInCategory(it.id) }
+        if (!alsoCategory || row.isUnallocated) return@withTransaction
+        var stamp = maxOf(clock.millis(), categories.maxArchivedAt() + 1)
+        for (c in kids + row) {
+            val keep = recurring.rulesInCategory(c.id) > 0 || categories.all().any { it.parentId == c.id }
+            if (!keep) categories.deleteById(c.id)
+            else if (c.archivedAt == 0L) categories.update(c.copy(archivedAt = stamp++))
+        }
     }
 
     suspend fun previewAll(converter: MoneyConverter): DeletePreview {
         val data = snapshot()
         return preview(
             data, data.txns, converter, transferCount = data.transfers.size,
-            categories = data.categories.count { it.isActive }, accountCount = data.accounts.size,
+            categories = data.spendable.size, accountCount = data.accounts.size,
         )
     }
 
@@ -417,7 +472,7 @@ class BudgetRepository(
      * in [orderedIds] keep their relative order after the listed ones.
      */
     suspend fun setCategoryOrder(orderedIds: List<Long>) = db.withTransaction {
-        val active = categories.all().filter { !it.isUnallocated && it.archivedAt == 0L }
+        val active = categories.all().filter { !it.isUnallocated && it.archivedAt == 0L && it.parentId == null }
             .sortedWith(compareBy({ it.sortOrder }, { it.id }))
         val pos = orderedIds.withIndex().associate { (i, id) -> id to i }
         val sorted = active.sortedWith(compareBy { pos[it.id] ?: (orderedIds.size + active.indexOf(it)) })

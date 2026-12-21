@@ -22,13 +22,10 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
@@ -74,7 +71,8 @@ import app.flowi.ui.components.SegmentedToggle
 import app.flowi.ui.dialogs.CurrencyTag
 import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
-import app.flowi.ui.dialogs.catDisplay
+import app.flowi.ui.entry.CategoryPicker
+import app.flowi.ui.entry.catPath
 import app.flowi.ui.rates.formatRateDate
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
@@ -102,7 +100,7 @@ fun scheduleText(s: Schedule, tr: Map<String, String>, language: String): String
 
 private fun ruleTitle(r: RecurringRule, data: BudgetData, tr: Map<String, String>): String =
     if (r.type == TxnType.INCOME) r.source.ifBlank { t(tr, "rec_type_income") }
-    else r.description.ifBlank { catDisplay(data.category(r.categoryId), tr) }
+    else r.description.ifBlank { catPath(data, r.categoryId, tr) }
 
 /** Settings: the list of recurring entries, with pause and add. */
 @Composable
@@ -222,7 +220,7 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
     var type by remember { mutableStateOf(existing?.type ?: TxnType.EXPENSE) }
     var amountStr by remember { mutableStateOf(existing?.amount?.toInputString() ?: "") }
     var account by rememberEntryAccount(vm, existing?.accountId)
-    val categories = data.active + listOfNotNull(data.unallocated)
+    val categories = data.spendable + listOfNotNull(data.unallocated)
     var category by remember { mutableStateOf(existing?.categoryId ?: data.active.firstOrNull()?.id ?: data.unallocated?.id) }
     var text by remember { mutableStateOf(existing?.text ?: "") }
     var note by remember { mutableStateOf(existing?.note ?: "") }
@@ -238,7 +236,6 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
     var endStr by remember { mutableStateOf(existing?.schedule?.end?.toString() ?: "") }
     var countStr by remember { mutableStateOf(existing?.schedule?.maxCount?.toString() ?: "12") }
     var mode by remember { mutableStateOf(existing?.mode ?: RuleMode.AUTO) }
-    var catOpen by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
 
@@ -279,21 +276,7 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
                     colors = otfColors(th), shape = RoundedCornerShape(12.dp),
                     trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
-                if (type == TxnType.EXPENSE) {
-                    Box {
-                        OutlinedTextField(
-                            value = catDisplay(data.category(category), tr), onValueChange = {}, readOnly = true,
-                            label = { Text(t(tr, "category")) }, singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
-                            trailingIcon = { Icon(Icons.Default.ArrowDropDown, t(tr, "category"), tint = th.fg, modifier = Modifier.clickable { catOpen = true }) },
-                            modifier = Modifier.fillMaxWidth()
-                        )
-                        DropdownMenu(expanded = catOpen, onDismissRequest = { catOpen = false }, modifier = Modifier.background(th.cardBg)) {
-                            categories.forEach { c ->
-                                DropdownMenuItem(text = { Text(catDisplay(c, tr), color = th.fg) }, onClick = { category = c.id; catOpen = false })
-                            }
-                        }
-                    }
-                }
+                if (type == TxnType.EXPENSE) CategoryPicker(data, category, categories, th, tr) { category = it ?: category }
                 OutlinedTextField(
                     value = text, onValueChange = { text = it },
                     label = { Text(t(tr, if (type == TxnType.INCOME) "income_source" else "description")) },

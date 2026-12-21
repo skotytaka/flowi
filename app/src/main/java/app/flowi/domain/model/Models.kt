@@ -56,7 +56,8 @@ data class Category(
     val parentId: Long? = null,
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
-    val isActive: Boolean get() = !isArchived && !isUnallocated
+    /** A budget category of its own: not archived, not Unallocated, not a subcategory. */
+    val isActive: Boolean get() = !isArchived && !isUnallocated && parentId == null
     val isChild: Boolean get() = parentId != null
 }
 
@@ -158,11 +159,21 @@ data class BudgetData(
     }
 
     val unallocated: Category? get() = categories.firstOrNull { it.isUnallocated }
-    /** Active categories in the user's order. */
+    /** Active top-level categories in the user's order. */
     val active: List<Category> get() = categories.filter { it.isActive }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     val expenses: List<Txn> get() = txns.filter { it.isExpense }
     val incomes: List<Txn> get() = txns.filter { it.isIncome }
     fun category(id: Long?): Category? = id?.let { i -> categories.firstOrNull { it.id == i } }
+
+    /** Active subcategories of [parentId]. */
+    fun children(parentId: Long): List<Category> =
+        categories.filter { it.parentId == parentId && !it.isArchived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
+
+    /** Every category an entry can go to, each parent followed by its subcategories (without Unallocated). */
+    val spendable: List<Category> get() = active.flatMap { listOf(it) + children(it.id) }
+
+    /** The category whose budget [id] spends from: the parent of a subcategory, otherwise itself. */
+    fun budgetCategory(id: Long?): Category? = category(id)?.let { c -> c.parentId?.let { category(it) } ?: c }
 }
 
 /**

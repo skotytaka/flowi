@@ -27,7 +27,7 @@ import app.flowi.ui.components.HistoryRow
 import app.flowi.ui.components.SegmentedToggle
 import app.flowi.ui.dialogs.EditExpenseDialog
 import app.flowi.ui.dialogs.EditIncomeDialog
-import app.flowi.ui.dialogs.catDisplay
+import app.flowi.ui.entry.catPath
 import app.flowi.ui.strings.t
 import app.flowi.ui.tags.tagText
 import app.flowi.ui.theme.AppThemeData
@@ -56,7 +56,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
     val sortedInc = remember(data) { data.incomes.sortedWith(newestFirst) }
     // Filter chips by shown name, as in 0.9.7 (an archived category and a new
     // one with the same name are one chip)
-    fun expName(e: Txn) = catDisplay(data.category(e.categoryId), tr)
+    fun expName(e: Txn) = catPath(data, e.categoryId, tr)
     val expCats = remember(data, tr) { data.expenses.map { expName(it) }.distinct() }
     val incSrcs = remember(data) { data.incomes.map { it.source }.distinct() }
     val sortedTr = remember(data) {

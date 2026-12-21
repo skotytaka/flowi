@@ -238,6 +238,9 @@ fun CategoryCard(
     tr: Map<String, String>,
     onSpend: () -> Unit,
     isDragging: Boolean = false,
+    /** Subcategories: id, name, spent in the period. */
+    children: List<Triple<Long, String, Money>> = emptyList(),
+    onSpendChild: (Long) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val rem        = alloc - spent
@@ -320,6 +323,16 @@ fun CategoryCard(
                     fontWeight = FontWeight.SemiBold,
                     color      = stateColor
                 )
+            }
+            // Subcategories spend from this budget; a tap adds an expense to one
+            children.forEach { (id, childName, childSpent) ->
+                Row(
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onSpendChild(id) }.padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(childName, color = th.fg.copy(alpha = 0.75f), fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
+                    Text(childSpent.shown(sym), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)
+                }
             }
         }
     }

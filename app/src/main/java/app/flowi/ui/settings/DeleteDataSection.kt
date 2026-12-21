@@ -54,7 +54,7 @@ fun DeleteDataSection(
     val categories by vm.categories.collectAsState()
     val co = rememberCoroutineScope()
 
-    fun name(c: Category) = catDisplay(c, tr) + if (c.isArchived) " ${t(tr, "archived_suffix")}" else ""
+    fun name(c: Category) = (categories.firstOrNull { c.parentId != null && it.id == c.parentId }?.let { it.name + " › " } ?: "") + catDisplay(c, tr) + if (c.isArchived) " ${t(tr, "archived_suffix")}" else ""
     val fromIso = from.ifBlank { todayIso() }
     val toIso   = to.ifBlank { todayIso() }
 
@@ -102,6 +102,9 @@ fun DeleteDataSection(
                             )
                         }
                     }
+                }
+                if (selected != null && categories.any { it.parentId == selected.id }) {
+                    Text(t(tr, "del_with_children"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f), lineHeight = 16.sp)
                 }
                 if (selected != null && !selected.isUnallocated) {
                     Row(verticalAlignment = Alignment.CenterVertically) {

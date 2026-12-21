@@ -37,6 +37,7 @@ import app.flowi.ui.components.LegendRow
 import app.flowi.ui.components.PeriodChips
 import app.flowi.ui.components.SegmentedToggle
 import app.flowi.ui.dialogs.catDisplay
+import app.flowi.ui.entry.catPath
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kChartColors
@@ -71,6 +72,7 @@ class StatsViewModel(private val c: AppContainer) : ViewModel() {
 fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, sym: String) {
     var period    by remember { mutableStateOf("month") }
     var chartMode by remember { mutableStateOf("pie") }
+    var byChild   by remember { mutableStateOf(false) }   // subcategories one by one
     var aiConfirm by remember { mutableStateOf(false) }   // v0.9.1: ask first
     var aiOpen    by remember { mutableStateOf(false) }
 
@@ -83,8 +85,9 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
     }
     // Grouped by the shown name, as in 0.9.7: an archived category and a new
     // one with the same name appear as one slice.
-    val catSums = remember(filtered, data) {
-        filtered.groupBy { catDisplay(data.category(it.categoryId), tr) }
+    val hasChildren = remember(data) { data.categories.any { it.isChild } }
+    val catSums = remember(filtered, data, byChild) {
+        filtered.groupBy { if (byChild) catPath(data, it.categoryId, tr) else catDisplay(data.budgetCategory(it.categoryId), tr) }
             .map { (cat, list) -> cat to list.sumMoney { it.amount } }
             .sortedByDescending { it.second }
     }
@@ -136,6 +139,9 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        if (hasChildren) SegmentedToggle(
+                            listOf(t(tr, "stats_level_parent"), t(tr, "stats_level_child")), if (byChild) 1 else 0, th
+                        ) { byChild = it == 1 }
                         AnimatedDonutChart(
                             entries     = catSums,
                             centerLabel = t(tr,"expenses_lbl"),

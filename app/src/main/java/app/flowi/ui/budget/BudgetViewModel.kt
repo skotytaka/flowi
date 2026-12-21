@@ -27,6 +27,7 @@ import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
 import app.flowi.data.repository.CategoryDeletion
+import app.flowi.data.repository.ChildrenAction
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.EntryExtras
@@ -232,13 +233,13 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     fun saveCategory(
         editId: Long?, name: String, mode: CategoryMode, valueBps: Int, fixed: Money,
-        overdraft: Boolean, kind: CategoryKind, onResult: (SaveCategoryResult) -> Unit = {},
+        overdraft: Boolean, kind: CategoryKind, parentId: Long? = null, onResult: (SaveCategoryResult) -> Unit = {},
     ) = viewModelScope.launch {
-        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind))
+        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind, parentId))
     }
 
-    fun deleteCategory(id: Long) = viewModelScope.launch {
-        repo.deleteCategory(id)?.let { _undo.emit(UndoAction.CategoryRemoved(it)) }
+    fun deleteCategory(id: Long, children: ChildrenAction = ChildrenAction.TOGETHER) = viewModelScope.launch {
+        repo.deleteCategory(id, children)?.let { _undo.emit(UndoAction.CategoryRemoved(it)) }
     }
 
     /** Puts back exactly what was deleted (same ids). */

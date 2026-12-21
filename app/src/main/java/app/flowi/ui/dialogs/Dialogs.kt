@@ -12,11 +12,14 @@ import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.Percent
 import app.flowi.domain.model.Txn
+import app.flowi.data.repository.SaveCategoryResult
 import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.EntryExtras
 import app.flowi.domain.model.extras
 import app.flowi.domain.model.with
+import app.flowi.ui.entry.CategoryPicker
 import app.flowi.ui.entry.EntryExtrasFields
+import app.flowi.ui.entry.catPath
 import app.flowi.domain.model.TxnType
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.domain.currency.Currencies
@@ -94,7 +97,7 @@ fun catDisplay(c: Category?, tr: Map<String, String>): String =
  */
 fun spendOptions(vm: BudgetViewModel): List<Category> {
     val data = vm.data.value
-    val named = data.active
+    val named = data.spendable
     val unalloc = data.unallocated
     val unallocAll = vm.summary(BudgetPeriod.ALL).unallocated?.allocated ?: Money.ZERO
     return if (unalloc != null && (unallocAll.isPositive || named.isEmpty())) named + unalloc else named
@@ -170,6 +173,8 @@ fun CategoryDialog(
     tr: Map<String, String>,
     th: AppThemeData,
     sym: String,
+    /** Preselected parent when adding a subcategory. */
+    initialParent: Long? = null,
     onDismiss: () -> Unit
 ) {
     var name      by remember { mutableStateOf(existing?.name ?: "") }
@@ -187,6 +192,14 @@ fun CategoryDialog(
     var kind      by remember { mutableStateOf(existing?.kind?.key ?: "spending") }   // v0.9.2
     var pctError  by remember { mutableStateOf(false) }                           // v0.9.5
     var shakeTick by remember { mutableIntStateOf(0) }                             // v0.9.6
+    var parent    by remember { mutableStateOf(existing?.parentId ?: initialParent) }
+    var saveError by remember { mutableStateOf<String?>(null) }
+    var childDialog by remember { mutableStateOf<Category?>(null) }
+    var addChild  by remember { mutableStateOf(false) }
+    val data by vm.data.collectAsState()
+    // one level only: a category with subcategories cannot become one
+    val hasChildren = existing != null && data.categories.any { it.parentId == existing.id }
+    val parents = data.active.filter { it.id != existing?.id }
     val haptic = LocalHapticFeedback.current
 
     AlertDialog(
@@ -199,15 +212,22 @@ fun CategoryDialog(
         },
         text   = {
             Column(
-                Modifier.shakeOnTrigger(shakeTick),
+                Modifier.shakeOnTrigger(shakeTick).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 OutlinedTextField(
-                    value = name, onValueChange = { name = it },
+                    value = name, onValueChange = { name = it; saveError = null },
                     label = { Text(t(tr,"category_name")) },
                     singleLine = true, colors = otfColors(th),
                     shape = RoundedCornerShape(12.dp)
                 )
+                saveError?.let { Text(t(tr, it), fontSize = 11.sp, color = kBad) }
+                if (!hasChildren && parents.isNotEmpty()) {
+                    CategoryPicker(data, parent, parents, th, tr, label = t(tr, "parent_category"), noneLabel = t(tr, "parent_none")) { parent = it }
+                }
+                if (parent != null) {
+                    Text(t(tr, "subcategory_hint"), fontSize = 11.sp, color = th.fg.copy(alpha = 0.5f), lineHeight = 15.sp)
+                } else {
                 Text(t(tr,"mode"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                 SquareSegmented(
                     options = listOf(
@@ -265,6 +285,19 @@ fun CategoryDialog(
                     )
                     Text(t(tr,"allow_overdraft"), color = th.fg, fontSize = 13.sp)
                 }
+                }
+                if (existing != null && existing.isActive) {
+                    val children = data.children(existing.id)
+                    if (children.isNotEmpty()) Text(t(tr, "subcategories"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
+                    children.forEach { ch ->
+                        Text(ch.name, color = th.fg, fontSize = 14.sp, modifier = Modifier.fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = t(tr, "edit")) { childDialog = ch }.padding(horizontal = 6.dp, vertical = 10.dp))
+                    }
+                    TextButton(onClick = { addChild = true }) { Text("+ " + t(tr, "add_subcategory"), color = th.accent) }
+                }
+                if (existing != null && existing.isChild) {
+                    TextButton(onClick = { vm.deleteCategory(existing.id); onDismiss() }) { Text(t(tr, "delete_subcategory"), color = kBad) }
+                }
             }
         },
         confirmButton  = {
@@ -273,15 +306,21 @@ fun CategoryDialog(
                 val bps = if (m == CategoryMode.PERCENTAGE) Percent.parseBps(valueStr) ?: 0 else 0
                 val fixed = if (m.isFixed) Money.parse(valueStr) ?: Money.ZERO else Money.ZERO
                 // v0.9.5: hard 100% ceiling for percentage categories (exact, in basis points)
-                if (m == CategoryMode.PERCENTAGE &&
+                if (parent == null && m == CategoryMode.PERCENTAGE &&
                     !BudgetCalculator.fitsPercentCap(vm.data.value.categories, existing?.id, bps)) {
                     pctError = true
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind))
-                onDismiss()
+                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind), parent) { res ->
+                    when (res) {
+                        SaveCategoryResult.SAVED -> onDismiss()
+                        SaveCategoryResult.DUPLICATE_NAME -> saveError = "category_name_taken"
+                        SaveCategoryResult.OVER_PERCENT_CAP -> pctError = true
+                        else -> saveError = "category_invalid"
+                    }
+                }
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
         dismissButton  = {
@@ -290,6 +329,8 @@ fun CategoryDialog(
         containerColor = th.cardBg,
         shape          = RoundedCornerShape(24.dp)
     )
+    if (addChild && existing != null) CategoryDialog(null, vm, tr, th, sym, initialParent = existing.id) { addChild = false }
+    childDialog?.let { ch -> CategoryDialog(ch, vm, tr, th, sym) { childDialog = null } }
 }
 
 /**
@@ -322,16 +363,14 @@ fun SpendDialog(
     var desc      by remember { mutableStateOf(draft?.text ?: "") }
     var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
     var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
-    var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
     var account by rememberEntryAccount(vm, draft?.accountId)
 
     // v0.9.6: live remaining + overdraft status for the chosen category
-    val targetCat = data.category(target)
     val remaining = remember(data, target, period) { vm.summary(period).remaining(target) }
     val amtVal    = Money.parse(amountStr) ?: Money.ZERO
-    val odOn      = targetCat?.let { !it.isUnallocated && it.overdraft } ?: false
+    val odOn      = data.budgetCategory(target)?.let { !it.isUnallocated && it.overdraft } ?: false
     // budgets are in the main currency: compare the amount converted at the entry date's rate
     val amtMain   = vm.toMain(amtVal, account, dateStr)
     val status    = if (amtMain == null) 0 else BudgetCalculator.spendStatus(remaining, amtMain, odOn)
@@ -340,7 +379,7 @@ fun SpendDialog(
         onDismissRequest = onDismiss,
         title  = {
             Text(
-                title ?: "${t(tr,"spend_from")}: ${catDisplay(targetCat, tr)}",
+                title ?: "${t(tr,"spend_from")}: ${catPath(data, target, tr)}",
                 color = th.fg, fontWeight = FontWeight.Bold
             )
         },
@@ -350,32 +389,7 @@ fun SpendDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 // Category picker — only for quick-add
-                if (fixedTarget == null) {
-                    Box {
-                        OutlinedTextField(
-                            value = catDisplay(targetCat, tr), onValueChange = {},
-                            label = { Text(t(tr,"category")) },
-                            readOnly = true, singleLine = true, colors = otfColors(th),
-                            shape = RoundedCornerShape(12.dp),
-                            trailingIcon = {
-                                Icon(Icons.Default.ArrowDropDown, null, tint = th.fg,
-                                    modifier = Modifier.clickable { expanded = true })
-                            }
-                        )
-                        DropdownMenu(
-                            expanded          = expanded,
-                            onDismissRequest  = { expanded = false },
-                            modifier          = Modifier.background(th.cardBg)
-                        ) {
-                            options.forEach { cat ->
-                                DropdownMenuItem(
-                                    text    = { Text(catDisplay(cat, tr), color = th.fg) },
-                                    onClick = { target = cat.id; expanded = false }
-                                )
-                            }
-                        }
-                    }
-                }
+                if (fixedTarget == null) CategoryPicker(data, target, options, th, tr) { target = it ?: target }
                 // Info chip: remaining money, colored by overdraft status
                 Box(
                     Modifier
@@ -453,7 +467,7 @@ fun EditExpenseDialog(
     val data by vm.data.collectAsState()
     val cats = remember {
         val d = vm.data.value
-        (d.active + listOfNotNull(d.unallocated, d.category(expense.categoryId))).distinctBy { it.id }
+        (d.spendable + listOfNotNull(d.unallocated, d.category(expense.categoryId))).distinctBy { it.id }
     }
     var category  by remember { mutableStateOf(expense.categoryId ?: cats.first().id) }
     var amountStr by remember { mutableStateOf(expense.amount.toInputString()) }
@@ -461,17 +475,16 @@ fun EditExpenseDialog(
     var date      by remember { mutableStateOf(expense.date) }
     var account   by remember { mutableStateOf(expense.accountId) }
     var extras    by remember { mutableStateOf(expense.extras) }
-    var expanded  by remember { mutableStateOf(false) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
     val haptic = LocalHapticFeedback.current
 
     // v0.9.6: overdraft check — the original amount returns to the pool first
-    val categoryRow = data.category(category)
+    val budgetRow = data.budgetCategory(category)
     // the original amount (as counted, in the main currency) returns to the pool first
     val remaining = remember(data, category) { vm.summary(BudgetPeriod.ALL).remaining(category) } +
-        (if (category == expense.categoryId) vm.toMain(expense.amount, expense.accountId, expense.date) ?: Money.ZERO else Money.ZERO)
+        (if (budgetRow != null && budgetRow.id == data.budgetCategory(expense.categoryId)?.id) vm.toMain(expense.amount, expense.accountId, expense.date) ?: Money.ZERO else Money.ZERO)
     val amtVal = Money.parse(amountStr) ?: Money.ZERO
-    val odOn   = categoryRow?.let { !it.isUnallocated && it.overdraft } ?: false
+    val odOn   = budgetRow?.let { !it.isUnallocated && it.overdraft } ?: false
     val amtMain = vm.toMain(amtVal, account, date.ifBlank { expense.date })
     val status = if (amtMain == null) 0 else BudgetCalculator.spendStatus(remaining, amtMain, odOn)
 
@@ -483,30 +496,7 @@ fun EditExpenseDialog(
                 Modifier.shakeOnTrigger(shakeTick).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Box {
-                    OutlinedTextField(
-                        value = catDisplay(categoryRow, tr), onValueChange = {},
-                        label = { Text(t(tr,"category")) },
-                        readOnly = true, singleLine = true, colors = otfColors(th),
-                        shape = RoundedCornerShape(12.dp),
-                        trailingIcon = {
-                            Icon(Icons.Default.ArrowDropDown, null, tint = th.fg,
-                                modifier = Modifier.clickable { expanded = true })
-                        }
-                    )
-                    DropdownMenu(
-                        expanded          = expanded,
-                        onDismissRequest  = { expanded = false },
-                        modifier          = Modifier.background(th.cardBg)
-                    ) {
-                        cats.forEach { cat ->
-                            DropdownMenuItem(
-                                text    = { Text(catDisplay(cat, tr), color = th.fg) },
-                                onClick = { category = cat.id; expanded = false }
-                            )
-                        }
-                    }
-                }
+                CategoryPicker(data, category, cats, th, tr) { category = it ?: category }
                 AccountPicker(data, account, th, tr, extra = data.account(expense.accountId)) { account = it }
                 OutlinedTextField(
                     value = amountStr, onValueChange = { amountStr = it }, label = { Text(t(tr,"amount")) },
@@ -671,14 +661,16 @@ fun SplitExpenseDialog(
 
     // v0.9.6: remaining per category; parts hitting the SAME category are summed
     val summaryAll = remember(data) { vm.summary(BudgetPeriod.ALL) }
+    // subcategories spend from their parent's budget, so parts are summed per budget
+    fun budgetOf(cat: Long) = data.budgetCategory(cat)?.id ?: cat
     val remainingByCat = parts.map { it.first }.distinct()
         .associateWith { summaryAll.remaining(it) }
     // budgets are in the main currency; without a rate the parts are not checked
-    val enteredByCat = parts.groupBy { it.first }
+    val enteredByCat = parts.groupBy { budgetOf(it.first) }
         .mapValues { (_, l) -> Money.sum(l.map { Money.parse(it.second) ?: Money.ZERO }).let { vm.toMain(it, account, dateStr) ?: Money.ZERO } }
     fun statusOf(cat: Long): Int {
-        val od = data.category(cat)?.let { !it.isUnallocated && it.overdraft } ?: false
-        return BudgetCalculator.spendStatus(remainingByCat[cat] ?: Money.ZERO, enteredByCat[cat] ?: Money.ZERO, od)
+        val od = data.budgetCategory(cat)?.let { !it.isUnallocated && it.overdraft } ?: false
+        return BudgetCalculator.spendStatus(remainingByCat[cat] ?: Money.ZERO, enteredByCat[budgetOf(cat)] ?: Money.ZERO, od)
     }
     // One status per category per recomposition — the rows below just look it up
     val statusByCat = remainingByCat.keys.associateWith { statusOf(it) }
@@ -713,7 +705,7 @@ fun SplitExpenseDialog(
                                 verticalAlignment     = Alignment.CenterVertically
                             ) {
                                 Text(
-                                    catDisplay(data.category(part.first), tr),
+                                    catPath(data, part.first, tr),
                                     color = th.fg, fontSize = 13.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
@@ -727,7 +719,7 @@ fun SplitExpenseDialog(
                             ) {
                                 options.forEach { cat ->
                                     DropdownMenuItem(
-                                        text    = { Text(catDisplay(cat, tr), color = th.fg) },
+                                        text    = { Text(catPath(data, cat.id, tr), color = th.fg) },
                                         onClick = { parts[i] = cat.id to parts[i].second; menuFor = null }
                                     )
                                 }

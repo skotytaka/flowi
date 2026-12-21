@@ -80,7 +80,9 @@ object BudgetCalculator {
         val periodTxns = data.txns.filter { it.date in filter }
         val periodIncome = periodTxns.filter { it.isIncome }.sumMoney { it.amount }
         val periodExpenses = periodTxns.filter { it.isExpense }
-        val spentById = periodExpenses.groupBy { it.categoryId }.mapValues { (_, l) -> l.sumMoney { it.amount } }
+        // a subcategory has no budget of its own: its spending counts toward the parent
+        val parentOf = data.categories.mapNotNull { c -> c.parentId?.let { c.id to it } }.toMap()
+        val spentById = periodExpenses.groupBy { parentOf[it.categoryId] ?: it.categoryId }.mapValues { (_, l) -> l.sumMoney { it.amount } }
         val alloc = allocate(data.categories, periodIncome, filter.period)
 
         val lines = data.active.map { c ->
@@ -95,6 +97,8 @@ object BudgetCalculator {
             allocation = alloc,
             lines = lines,
             unallocated = unallocLine,
+            parentOf = parentOf,
+            spentByCategory = periodExpenses.filter { it.categoryId != null }.groupBy { it.categoryId!! }.mapValues { (_, l) -> l.sumMoney { it.amount } },
         )
     }
 
@@ -139,12 +143,18 @@ data class BudgetSummary(
     val allocation: Allocation,
     val lines: List<CategoryLine>,
     val unallocated: CategoryLine?,
+    /** Subcategory id → parent id. */
+    val parentOf: Map<Long, Long> = emptyMap(),
+    /** What each category was charged itself, subcategories separately. */
+    val spentByCategory: Map<Long, Money> = emptyMap(),
 ) {
-    fun line(categoryId: Long): CategoryLine? =
-        lines.firstOrNull { it.category.id == categoryId }
-            ?: unallocated?.takeIf { it.category.id == categoryId }
+    /** The budget line [categoryId] spends from (the parent's for a subcategory). */
+    fun line(categoryId: Long): CategoryLine? {
+        val id = parentOf[categoryId] ?: categoryId
+        return lines.firstOrNull { it.category.id == id } ?: unallocated?.takeIf { it.category.id == id }
+    }
 
-    /** Money left in a category; zero allocation for archived or unknown ones. */
+    /** Money left in a category (for a subcategory: in its parent); zero allocation for archived or unknown ones. */
     fun remaining(categoryId: Long): Money = line(categoryId)?.remaining ?: Money.ZERO
 }
 

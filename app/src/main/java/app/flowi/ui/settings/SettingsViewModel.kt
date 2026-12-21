@@ -181,7 +181,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
 
     /** All categories, archived ones too (their old expenses can be deleted); Unallocated last. */
     val categories: StateFlow<List<Category>> = c.budget.observe()
-        .map { d -> d.active + d.categories.filter { it.isArchived }.sortedBy { it.name } + listOfNotNull(d.unallocated) }
+        .map { d -> d.spendable + d.categories.filter { it.isArchived }.sortedBy { it.name } + listOfNotNull(d.unallocated) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     /** Totals in previews are in the main currency, like everywhere else. */

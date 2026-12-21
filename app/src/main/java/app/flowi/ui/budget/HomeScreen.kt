@@ -57,6 +57,7 @@ import app.flowi.ui.components.animateMoney
 import app.flowi.ui.components.kCatKeyPrefix
 import app.flowi.ui.dialogs.CategoryDialog
 import app.flowi.ui.dialogs.ConfirmDialog
+import app.flowi.domain.model.Money
 import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
 import app.flowi.ui.strings.t
@@ -100,6 +101,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     LaunchedEffect(ui.data, dragging) {
         if (!dragging) { order.clear(); order.addAll(ui.data.active.map { it.id }) }
     }
+
+    val pendingItems by vm.pending.collectAsState()
+    val hasInbox = pendingItems.isNotEmpty()
 
     // Long-press drag & drop between category cards
     val listState = rememberLazyListState()
@@ -202,7 +206,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             }
         }
 
-        item(key = "inbox") { InboxCard(vm, lang, th, tr, sym) }
+        if (hasInbox) item(key = "inbox") { InboxCard(vm, lang, th, tr, sym) }
 
         item(key = "accounts") {
             AccountsBlock(
@@ -308,7 +312,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                     th         = th,
                     tr         = tr,
                     onSpend    = { spendTarget = id },
-                    isDragging = isDragging
+                    isDragging = isDragging,
+                    children   = ui.data.children(id).map { ch -> Triple(ch.id, ch.name, summary.spentByCategory[ch.id] ?: Money.ZERO) },
+                    onSpendChild = { spendTarget = it }
                 )
             }
         }
@@ -341,12 +347,37 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
         CategoryDialog(c, vm, tr, th, sym) { editCategory = null }
     }
     deleteCategory?.let { c ->
-        ConfirmDialog(t(tr,"confirm_delete_category"), tr, th) { ok ->
-            if (ok) vm.deleteCategory(c.id)  // with expenses: archived, they stay in history
+        // with expenses: archived, they stay in history
+        val children = ui.data.children(c.id)
+        if (children.isEmpty()) ConfirmDialog(t(tr,"confirm_delete_category"), tr, th) { ok ->
+            if (ok) vm.deleteCategory(c.id)
+            deleteCategory = null
+        } else DeleteParentDialog(c, children, tr, th) { action ->
+            if (action != null) vm.deleteCategory(c.id, action)
             deleteCategory = null
         }
     }
     spendTarget?.let { target ->
         SpendDialog(target, vm, lang, tr, th, sym, period = period) { spendTarget = null }
     }
+}
+
+/** Deleting a category that has subcategories: move them up or take them along. */
+@Composable
+private fun DeleteParentDialog(
+    c: Category, children: List<Category>, tr: Map<String, String>, th: AppThemeData, onResult: (app.flowi.data.repository.ChildrenAction?) -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = { onResult(null) },
+        title = { Text(c.name, color = th.fg, fontWeight = FontWeight.Bold) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(t(tr, "delete_parent_text").replace("{names}", children.joinToString(", ") { it.name }), color = th.fg, fontSize = 14.sp, lineHeight = 20.sp)
+                TextButton(onClick = { onResult(app.flowi.data.repository.ChildrenAction.MOVE_UP) }) { Text(t(tr, "children_move_up"), color = th.accent) }
+                TextButton(onClick = { onResult(app.flowi.data.repository.ChildrenAction.TOGETHER) }) { Text(t(tr, "children_together"), color = kBad) }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onResult(null) }) { Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f)) } },
+        containerColor = th.cardBg, shape = RoundedCornerShape(24.dp)
+    )
 }
