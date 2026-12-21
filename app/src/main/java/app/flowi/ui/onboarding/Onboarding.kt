@@ -109,7 +109,7 @@ fun Onboarding(
                         Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Checkbox) { chosen = if (it) chosen + key else chosen - key },
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg))
+                        Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg, uncheckedColor = th.fg.copy(alpha = 0.6f)))
                         Text(t(tr, key), color = th.fg, fontSize = 15.sp, modifier = Modifier.weight(1f).padding(horizontal = 10.dp))
                         Text("$percent%", color = th.accent, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
                     }
@@ -121,7 +121,7 @@ fun Onboarding(
                 }
             }
         }
-        Text("${page + 1} / $ONBOARDING_PAGES", color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
+        Text("\u2066${page + 1} / $ONBOARDING_PAGES\u2069", color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 8.dp))
         Row(Modifier.fillMaxWidth().padding(vertical = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { if (page == 0) onFinish(null, false) else page-- }, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Text(t(tr, if (page == 0) "start_skip" else "start_back"), color = th.fg.copy(alpha = 0.7f))

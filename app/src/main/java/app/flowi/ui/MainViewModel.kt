@@ -100,6 +100,7 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             runCatching { RecurringWorker.schedule(c.appContext) }
                 .onFailure { Log.e("Flowi", "Could not schedule recurring entries", it) }
             _boot.value = Boot.Ready
+            (c.appContext as? app.flowi.FlowiApplication)?.keepWidgetsCurrent()
             // photos of deleted entries, or of a dialog that was never saved; not new
             // ones: Android may have closed the app while that dialog was open
             runCatching { c.cleanPhotos(minAgeMs = 24 * 3600_000L) }.onFailure { Log.e("Flowi", "Photo cleanup failed", it) }

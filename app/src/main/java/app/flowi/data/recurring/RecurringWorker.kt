@@ -8,6 +8,7 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import app.flowi.FlowiApplication
+import app.flowi.ui.widget.updateWidgets
 import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -31,6 +32,9 @@ class RecurringWorker(context: Context, params: WorkerParameters) : CoroutineWor
             .onFailure { Log.e("Flowi", "Rollover failed", it) }
         runCatching { c.notifier.daily() }
             .onFailure { Log.e("Flowi", "Notifications failed", it) }
+        // a new day: other "days left", maybe a new budget month
+        runCatching { updateWidgets(applicationContext) }
+            .onFailure { Log.e("Flowi", "Widgets were not updated", it) }
         return Result.success()
     }
 

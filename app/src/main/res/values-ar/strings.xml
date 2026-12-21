@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (widget list, Quick Settings), in the phone's language. The app's own texts are in ui/strings. -->
+<resources>
+    <string name="widget_balance">إجمالي المال</string>
+    <string name="widget_safe">المتاح للإنفاق</string>
+    <string name="widget_goal">هدف الادخار</string>
+    <string name="widget_category">ميزانية فئة</string>
+    <string name="widget_add">إضافة إدخال</string>
+    <string name="tile_add">إضافة مصروف</string>
+    <string name="widget_balance_text">ما في كل حساباتك معاً</string>
+    <string name="widget_safe_text">كم يمكنك أن تنفق يومياً هذا الشهر</string>
+    <string name="widget_goal_text">تقدّم هدف ادخار واحد</string>
+    <string name="widget_category_text">ما تبقّى في فئة واحدة هذا الشهر</string>
+    <string name="widget_add_text">أزرار لمصروف أو دخل أو الكتابة</string>
+</resources>

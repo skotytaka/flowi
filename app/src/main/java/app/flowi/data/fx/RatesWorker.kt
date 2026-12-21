@@ -24,6 +24,8 @@ class RatesWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
         val result = runCatching { c.rates.refresh(automatic = true) }
             .onFailure { Log.e("Flowi", "Exchange-rate update crashed", it) }.getOrNull()
         Log.i("Flowi", "Exchange rates: $result")
+        runCatching { app.flowi.ui.widget.updateWidgets(applicationContext) }
+            .onFailure { Log.e("Flowi", "Widgets were not updated", it) }
         // A failure keeps the cached rates; tomorrow's run tries again.
         return Result.success()
     }

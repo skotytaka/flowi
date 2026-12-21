@@ -28,6 +28,16 @@ import app.flowi.data.repository.RateRepository
 import app.flowi.data.repository.TransferRepository
 import app.flowi.data.repository.RecurringRepository
 import app.flowi.data.repository.SettingsRepository
+import app.flowi.ui.widget.updateWidgets
+import android.util.Log
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.launch
 import java.time.Clock
 
 class FlowiApplication : Application() {
@@ -41,6 +51,21 @@ class FlowiApplication : Application() {
             clock = AndroidDeviceClock(contentResolver),
             biometricKey = AndroidBiometricKey(),
         )
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var widgetJob: Job? = null
+
+    /** From the app's start on, widgets follow every change of the data, the settings and the lock. */
+    fun keepWidgetsCurrent() {
+        if (widgetJob != null) return
+        widgetJob = scope.launch {
+            combine(container.budget.observe(), container.settings.observe(), container.rates.observe(), container.recurring.observePending(), lock.config) { _, _, _, _, _ -> }
+                .collectLatest {
+                    delay(400)      // several writes in a row redraw once
+                    runCatching { updateWidgets(this@FlowiApplication) }.onFailure { Log.e("Flowi", "Widgets were not updated", it) }
+                }
+        }
     }
 
     override fun onCreate() {

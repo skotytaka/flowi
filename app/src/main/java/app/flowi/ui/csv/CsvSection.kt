@@ -154,7 +154,7 @@ private fun CsvButton(text: String, main: Boolean, th: AppThemeData, modifier: M
 private fun Check(on: Boolean, text: String, th: AppThemeData, onChange: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().heightIn(min = 48.dp).toggleable(on, role = Role.Checkbox, onValueChange = onChange), verticalAlignment = Alignment.CenterVertically,
 ) {
-    Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg))
+    Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg, uncheckedColor = th.fg.copy(alpha = 0.6f)))
     Text(text, color = th.fg, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(start = 10.dp))
 }
 

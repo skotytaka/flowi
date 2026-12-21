@@ -649,6 +649,10 @@ val kT = mapOf(
         "start_tip_add"            to "The + button adds an expense, an income or a transfer from any screen. You can also type or say it.",
         "start_tip_lock"           to "Settings → Security: lock Flowi with a PIN, a fingerprint or your face.",
         "start_tip_backup"         to "Settings → Backup: your data exists only on this phone. Turn on automatic backups so a lost phone does not mean lost data.",
+        "widget_choose"            to "Tap to choose what this widget shows",
+        "widget_no_goals"          to "No savings goal yet. Set one in a category of the type Savings / Fund.",
+        "widget_amounts"           to "Show amounts in widgets",
+        "widget_amounts_note"      to "Widgets are on the phone's home screen, outside this lock. Off: they show •••• while the lock is turned on.",
     ),
     "uk" to mapOf(
         "language_code"            to "uk",
@@ -1284,6 +1288,10 @@ val kT = mapOf(
         "start_tip_add"            to "Кнопка + додає витрату, дохід або переказ з будь-якого екрана. Можна також написати чи сказати.",
         "start_tip_lock"           to "Налаштування → Безпека: заблокуй Flowi PIN-кодом, відбитком пальця або обличчям.",
         "start_tip_backup"         to "Налаштування → Резервна копія: дані є лише на цьому телефоні. Увімкни автоматичні копії, щоб не втратити їх разом із телефоном.",
+        "widget_choose"            to "Торкнись, щоб вибрати вміст віджета",
+        "widget_no_goals"          to "Ще немає цілі заощаджень. Задай її в категорії типу «Заощадження / фонд».",
+        "widget_amounts"           to "Показувати суми у віджетах",
+        "widget_amounts_note"      to "Віджети розташовані на головному екрані телефона, поза цим замком. Вимкнено: поки замок увімкнено, вони показують ••••.",
     ),
     "de" to mapOf(
         "language_code"            to "de",
@@ -1919,6 +1927,10 @@ val kT = mapOf(
         "start_tip_add"            to "Der +-Knopf fügt von jedem Bildschirm eine Ausgabe, Einnahme oder Umbuchung hinzu. Du kannst sie auch tippen oder sagen.",
         "start_tip_lock"           to "Einstellungen → Sicherheit: Sperre Flowi mit PIN, Fingerabdruck oder Gesicht.",
         "start_tip_backup"         to "Einstellungen → Sicherung: Deine Daten gibt es nur auf diesem Handy. Schalte automatische Sicherungen ein, damit sie mit dem Handy nicht verloren gehen.",
+        "widget_choose"            to "Tippe, um den Inhalt des Widgets zu wählen",
+        "widget_no_goals"          to "Noch kein Sparziel. Lege eines in einer Kategorie vom Typ Sparen / Fonds fest.",
+        "widget_amounts"           to "Beträge in Widgets zeigen",
+        "widget_amounts_note"      to "Widgets sind auf dem Startbildschirm des Handys, außerhalb dieser Sperre. Aus: Sie zeigen ••••, solange die Sperre eingeschaltet ist.",
     ),
     "ar" to mapOf(
         "language_code"            to "ar",
@@ -2554,6 +2566,10 @@ val kT = mapOf(
         "start_tip_add"            to "يضيف زر + مصروفاً أو دخلاً أو تحويلاً من أي شاشة. يمكنك أيضاً كتابته أو قوله.",
         "start_tip_lock"           to "الإعدادات ← الأمان: اقفل Flowi برمز PIN أو بصمة الإصبع أو الوجه.",
         "start_tip_backup"         to "الإعدادات ← نسخة احتياطية: بياناتك موجودة على هذا الهاتف فقط. فعّل النسخ التلقائي حتى لا تضيع مع الهاتف.",
+        "widget_choose"            to "انقر لاختيار ما تعرضه هذه الأداة",
+        "widget_no_goals"          to "لا يوجد هدف ادخار بعد. حدده في فئة من نوع الادخار / الصندوق.",
+        "widget_amounts"           to "إظهار المبالغ في الأدوات",
+        "widget_amounts_note"      to "توجد الأدوات على شاشة الهاتف الرئيسية خارج هذا القفل. عند الإيقاف: تعرض •••• ما دام القفل مفعّلاً.",
     ),
     "zh" to mapOf(
         "language_code"            to "zh",
@@ -3189,6 +3205,10 @@ val kT = mapOf(
         "start_tip_add"            to "“+”按钮可在任何页面添加支出、收入或转账。也可以输入或说出来。",
         "start_tip_lock"           to "设置 → 安全：用 PIN、指纹或面容锁定 Flowi。",
         "start_tip_backup"         to "设置 → 备份：数据只在这部手机上。开启自动备份，手机丢失也不会丢数据。",
+        "widget_choose"            to "点按选择此小组件显示的内容",
+        "widget_no_goals"          to "还没有储蓄目标。请在“储蓄 / 基金”类型的类别中设置。",
+        "widget_amounts"           to "在小组件中显示金额",
+        "widget_amounts_note"      to "小组件位于手机主屏幕，不受此锁保护。关闭时：只要启用了锁，它们就显示 ••••。",
     ),
     "sk" to kSk
 )

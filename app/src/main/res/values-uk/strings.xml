@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (widget list, Quick Settings), in the phone's language. The app's own texts are in ui/strings. -->
+<resources>
+    <string name="widget_balance">Усього грошей</string>
+    <string name="widget_safe">Безпечні витрати</string>
+    <string name="widget_goal">Ціль заощаджень</string>
+    <string name="widget_category">Бюджет категорії</string>
+    <string name="widget_add">Додати запис</string>
+    <string name="tile_add">Додати витрату</string>
+    <string name="widget_balance_text">Скільки разом на всіх рахунках</string>
+    <string name="widget_safe_text">Скільки можна витрачати за день цього місяця</string>
+    <string name="widget_goal_text">Поступ однієї цілі заощаджень</string>
+    <string name="widget_category_text">Скільки залишилось у категорії цього місяця</string>
+    <string name="widget_add_text">Кнопки для витрати, доходу або введення текстом</string>
+</resources>

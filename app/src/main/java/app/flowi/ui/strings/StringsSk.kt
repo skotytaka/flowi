@@ -634,4 +634,8 @@ internal val kSk: Map<String, String> = mapOf(
     "start_tip_add"            to "Tlačidlo + pridá výdavok, príjem alebo prevod z ktorejkoľvek obrazovky. Môžeš ho aj napísať alebo povedať.",
     "start_tip_lock"           to "Nastavenia → Zabezpečenie: zamkni Flowi PIN kódom, odtlačkom alebo tvárou.",
     "start_tip_backup"         to "Nastavenia → Záloha: údaje sú iba v tomto telefóne. Zapni automatické zálohy, aby sa nestratili spolu s telefónom.",
+    "widget_choose"            to "Ťuknutím vyber, čo má widget ukazovať",
+    "widget_no_goals"          to "Zatiaľ žiadny cieľ sporenia. Nastav ho v kategórii typu Sporenie / Fond.",
+    "widget_amounts"           to "Zobraziť sumy vo widgetoch",
+    "widget_amounts_note"      to "Widgety sú na ploche telefónu, mimo tohto zámku. Vypnuté: kým je zámok zapnutý, ukazujú ••••.",
 )

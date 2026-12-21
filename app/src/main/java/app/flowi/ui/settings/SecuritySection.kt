@@ -108,6 +108,7 @@ fun SecuritySection(th: AppThemeData, tr: Map<String, String>) {
             t(tr, if (RecentsPolicy.blocksScreenshots()) "hide_recents_note_old" else "hide_recents_note"),
             cfg.hideInRecents, th
         ) { lock.setHideInRecents(it) }
+        if (cfg.lockEnabled) SwitchRow(t(tr, "widget_amounts"), t(tr, "widget_amounts_note"), cfg.amountsInWidgets, th) { lock.setAmountsInWidgets(it) }
         info?.let { Text(it, fontSize = 12.sp, color = th.accent, modifier = Modifier.padding(top = 6.dp)) }
     }
 

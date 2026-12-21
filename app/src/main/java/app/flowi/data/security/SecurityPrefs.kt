@@ -22,6 +22,8 @@ data class SecurityConfig(
     val hideInRecentsChoice: Boolean? = null,
     /** Fingerprint/face unlock was turned off because the phone's biometrics changed. */
     val biometricInvalidated: Boolean = false,
+    /** With the lock on, widgets hide amounts unless this is on. */
+    val amountsInWidgets: Boolean = false,
 ) {
     val hideInRecents: Boolean get() = hideInRecentsChoice ?: lockEnabled
 }
@@ -45,6 +47,7 @@ class SecurityPrefs(private val p: SharedPreferences) {
         grace = LockGrace.of(p.getString(GRACE, null)),
         hideInRecentsChoice = if (p.contains(HIDE_RECENTS)) p.getBoolean(HIDE_RECENTS, true) else null,
         biometricInvalidated = p.getBoolean(BIO_INVALIDATED, false),
+        amountsInWidgets = p.getBoolean(WIDGET_AMOUNTS, false),
     )
 
     fun pin(): PinRecord? {
@@ -71,6 +74,8 @@ class SecurityPrefs(private val p: SharedPreferences) {
     fun setBiometric(enabled: Boolean, invalidated: Boolean = false) {
         p.edit().putBoolean(BIO_ENABLED, enabled).putBoolean(BIO_INVALIDATED, invalidated).commit()
     }
+
+    fun setAmountsInWidgets(show: Boolean) { p.edit().putBoolean(WIDGET_AMOUNTS, show).commit() }
 
     fun setGrace(g: LockGrace) { p.edit().putString(GRACE, g.key).commit() }
 
@@ -102,6 +107,7 @@ class SecurityPrefs(private val p: SharedPreferences) {
         private const val BIO_INVALIDATED = "biometric_invalidated"
         private const val GRACE = "grace"
         private const val HIDE_RECENTS = "hide_in_recents"
+        private const val WIDGET_AMOUNTS = "widget_amounts"
         private const val FAILURES = "pin_failures"
         private const val LOCK_REMAINING = "lockout_remaining_ms"
         private const val LOCK_ANCHOR = "lockout_anchor_elapsed"

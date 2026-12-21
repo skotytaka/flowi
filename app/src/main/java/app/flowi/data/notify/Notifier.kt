@@ -40,20 +40,38 @@ import org.json.JSONObject
 import java.time.Clock
 import java.time.LocalDate
 
-/** Where a tapped notification leads (after the app lock, if any). */
+/** Where a tapped notification, widget or tile leads (after the app lock, if any). */
 object OpenTarget {
     const val EXTRA = "flowi_open"
     const val HOME = "home"
     const val RECURRING = "recurring"
     const val SETTINGS = "settings"
+    const val ADD_EXPENSE = "add_expense"
+    const val ADD_INCOME = "add_income"
+    const val ADD_TEXT = "add_text"
+    private const val CATEGORY = "flowi_category"
+    private val known = setOf(HOME, RECURRING, SETTINGS, ADD_EXPENSE, ADD_INCOME, ADD_TEXT)
+
+    /** The category [ADD_EXPENSE] starts with, when a category widget was tapped. */
+    var category: Long? = null
+        private set
 
     /** Set from the tapped notification; the app screen reads it once it is shown (after unlocking). */
     val request = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)
 
     fun from(intent: Intent?) {
-        intent?.getStringExtra(EXTRA)?.takeIf { it == HOME || it == RECURRING }?.let { request.value = it }
+        intent?.getStringExtra(EXTRA)?.takeIf { it in known }?.let {
+            category = intent.getLongExtra(CATEGORY, 0L).takeIf { id -> id > 0 }
+            request.value = it
+        }
         intent?.removeExtra(EXTRA)
     }
+
+    /** Opens Flowi at [target], bringing a running one to the front. */
+    fun intent(context: Context, target: String, category: Long? = null): Intent = Intent(context, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        .putExtra(EXTRA, target)
+        .apply { if (category != null) putExtra(CATEGORY, category) }
 }
 
 /**
@@ -172,9 +190,7 @@ class Notifier(
     }
 
     private fun post(channel: String, id: Int, title: String, text: String, open: String) {
-        val intent = Intent(context, MainActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-            .putExtra(OpenTarget.EXTRA, open)
+        val intent = OpenTarget.intent(context, open)
         val pi = PendingIntent.getActivity(context, id, intent, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_notification)

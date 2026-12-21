@@ -203,5 +203,7 @@ class LockManager(
 
     fun setHideInRecents(hide: Boolean) { prefs.setHideInRecents(hide); refresh() }
 
+    fun setAmountsInWidgets(show: Boolean) { prefs.setAmountsInWidgets(show); refresh() }
+
     fun refresh() { _config.value = prefs.config() }
 }

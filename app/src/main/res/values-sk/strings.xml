@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (widget list, Quick Settings), in the phone's language. The app's own texts are in ui/strings. -->
+<resources>
+    <string name="widget_balance">Peniaze spolu</string>
+    <string name="widget_safe">Koľko môžeš minúť</string>
+    <string name="widget_goal">Cieľ sporenia</string>
+    <string name="widget_category">Rozpočet kategórie</string>
+    <string name="widget_add">Pridať záznam</string>
+    <string name="tile_add">Pridať výdavok</string>
+    <string name="widget_balance_text">Koľko je spolu na všetkých účtoch</string>
+    <string name="widget_safe_text">Koľko môžeš tento mesiac minúť za deň</string>
+    <string name="widget_goal_text">Priebeh jedného cieľa sporenia</string>
+    <string name="widget_category_text">Čo zostáva v jednej kategórii tento mesiac</string>
+    <string name="widget_add_text">Tlačidlá na výdavok, príjem alebo napísanie</string>
+</resources>

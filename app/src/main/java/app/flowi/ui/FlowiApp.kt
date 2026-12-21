@@ -174,21 +174,27 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     var tab          by remember { mutableIntStateOf(0) }
     // a tapped notification: Home (inbox, budgets) or Settings (recurring)
     val openRequest by app.flowi.data.notify.OpenTarget.request.collectAsState()
-    LaunchedEffect(openRequest) {
+    val budgetData by budgetVm.data.collectAsState()
+    var fabOpen      by remember { mutableStateOf(false) }
+    var quickIncome  by remember { mutableStateOf(false) }
+    var quickExpense by remember { mutableStateOf(false) }
+    var quickCategory by remember { mutableStateOf<Long?>(null) }    // from a category widget
+    var smartText    by remember { mutableStateOf(false) }
+    val loaded = budgetData.categories.isNotEmpty()      // "Unallocated" always exists
+    LaunchedEffect(openRequest, loaded) {
+        if (!loaded) return@LaunchedEffect               // a dialog needs the categories
         when (openRequest) {
+            app.flowi.data.notify.OpenTarget.ADD_EXPENSE -> { quickCategory = app.flowi.data.notify.OpenTarget.category; quickExpense = true }
+            app.flowi.data.notify.OpenTarget.ADD_INCOME -> quickIncome = true
+            app.flowi.data.notify.OpenTarget.ADD_TEXT -> smartText = true
             app.flowi.data.notify.OpenTarget.HOME -> tab = 0
             app.flowi.data.notify.OpenTarget.RECURRING, app.flowi.data.notify.OpenTarget.SETTINGS -> tab = 3
         }
         app.flowi.data.notify.OpenTarget.request.value = null
     }
-    var fabOpen      by remember { mutableStateOf(false) }
-    var quickIncome  by remember { mutableStateOf(false) }
-    var quickExpense by remember { mutableStateOf(false) }
     var quickSplit   by remember { mutableStateOf(false) }   // v0.9.3
     var quickTransfer by remember { mutableStateOf(false) }
-    var smartText    by remember { mutableStateOf(false) }
     var smartReceipt by remember { mutableStateOf(false) }
-    val budgetData by budgetVm.data.collectAsState()
     val sym = Currencies.symbol(settings.currency)
 
     LaunchedEffect(tab) { fabOpen = false }
@@ -404,7 +410,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
 
     // Quick-add dialogs (opened from the FAB, usable from any screen)
     if (quickIncome)  IncomeDialog(budgetVm, lang, tr, th) { quickIncome = false }
-    if (quickExpense) SpendDialog(null, budgetVm, lang, tr, th, sym) { quickExpense = false }
+    if (quickExpense) SpendDialog(quickCategory?.takeIf { budgetData.category(it)?.isArchived == false }, budgetVm, lang, tr, th, sym) { quickExpense = false; quickCategory = null }
     if (quickSplit)   SplitExpenseDialog(budgetVm, lang, tr, th, sym) { quickSplit = false }
     if (smartText)    SmartEntryDialog(false, budgetVm, lang, tr, th) { smartText = false }
     if (smartReceipt) SmartEntryDialog(true, budgetVm, lang, tr, th) { smartReceipt = false }

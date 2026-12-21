@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (widget list, Quick Settings), in the phone's language. The app's own texts are in ui/strings. -->
+<resources>
+    <string name="widget_balance">总金额</string>
+    <string name="widget_safe">可安心支出</string>
+    <string name="widget_goal">储蓄目标</string>
+    <string name="widget_category">类别预算</string>
+    <string name="widget_add">添加记录</string>
+    <string name="tile_add">添加支出</string>
+    <string name="widget_balance_text">所有账户的总金额</string>
+    <string name="widget_safe_text">本月每天可以花多少</string>
+    <string name="widget_goal_text">一个储蓄目标的进度</string>
+    <string name="widget_category_text">一个类别本月的剩余</string>
+    <string name="widget_add_text">添加支出、收入或输入文字的按钮</string>
+</resources>

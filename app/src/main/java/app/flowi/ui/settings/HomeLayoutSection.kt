@@ -50,7 +50,7 @@ fun HomeLayoutEditor(layout: HomeLayout, th: AppThemeData, tr: Map<String, Strin
                 Modifier.weight(1f).heightIn(min = 48.dp).toggleable(on, role = Role.Checkbox) { onChange(layout.show(b, it)) },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg))
+                Checkbox(on, null, colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg, uncheckedColor = th.fg.copy(alpha = 0.6f)))
                 Text(name, color = th.fg.copy(alpha = if (on) 1f else 0.5f), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
             }
             IconButton(onClick = { onChange(layout.move(b, -1)) }, enabled = i > 0) {

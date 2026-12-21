@@ -1,3 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (widget list, Quick Settings), in the phone's language. The app's own texts are in ui/strings. -->
 <resources>
-    <string name="app_name">Flowi</string>
+    <string name="app_name" translatable="false">Flowi</string>
+    <string name="widget_balance">Total money</string>
+    <string name="widget_safe">Safe to spend</string>
+    <string name="widget_goal">Savings goal</string>
+    <string name="widget_category">Category budget</string>
+    <string name="widget_add">Add an entry</string>
+    <string name="tile_add">Add expense</string>
+    <string name="widget_balance_text">What all your accounts hold together</string>
+    <string name="widget_safe_text">How much you can spend per day this month</string>
+    <string name="widget_goal_text">Progress of one savings goal</string>
+    <string name="widget_category_text">What is left in one category this month</string>
+    <string name="widget_add_text">Buttons for an expense, an income, or typing it</string>
 </resources>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Texts Android itself shows (widget list, Quick Settings), in the phone's language. The app's own texts are in ui/strings. -->
+<resources>
+    <string name="widget_balance">Gesamtgeld</string>
+    <string name="widget_safe">Verfügbar pro Tag</string>
+    <string name="widget_goal">Sparziel</string>
+    <string name="widget_category">Kategoriebudget</string>
+    <string name="widget_add">Eintrag hinzufügen</string>
+    <string name="tile_add">Ausgabe hinzufügen</string>
+    <string name="widget_balance_text">Was alle Konten zusammen haben</string>
+    <string name="widget_safe_text">Wie viel du diesen Monat pro Tag ausgeben kannst</string>
+    <string name="widget_goal_text">Fortschritt eines Sparziels</string>
+    <string name="widget_category_text">Was in einer Kategorie diesen Monat übrig ist</string>
+    <string name="widget_add_text">Knöpfe für Ausgabe, Einnahme oder Eintippen</string>
+</resources>
