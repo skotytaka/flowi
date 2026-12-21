@@ -82,7 +82,7 @@ object Ai {
         }
         sb.appendLine("TODAY: $today (${parseIsoDate(today)!!.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.US)})")
         sb.appendLine("BUDGET RULE: the user's budget month restarts on day ${settings.monthResetDay} of every calendar month (allocations and \"this month\" totals reset then).")
-        sb.appendLine("ALLOCATION RULE: I = income of the viewed period, R = fixed categories, NI = I - R; every percentage category gets its percent of NI. All-time NI right now: ${m(all.allocation.percentBase)}.")
+        sb.appendLine("ALLOCATION RULE: fixed categories are taken from the income of the viewed period first; every percentage category gets its percent of the income left after them. All-time income left after fixed categories right now: ${m(all.allocation.percentBase)}.")
         sb.appendLine("CATEGORY TYPES: SAVINGS categories (emergency funds, investing, etc.) are money the user deliberately sets aside — NOT consumption. Treat them as savings contributions, never as overspending.")
         sb.appendLine("CURRENT BUDGET MONTH: $mStart (inclusive) .. $mEnd (exclusive) — today is day $elapsedDays of $totalDays (${(elapsedDays * 100 / totalDays)}% of the period elapsed).")
         sb.appendLine("MONEY THE USER HAS NOW (balances of accounts counted in the total, latest rates): ${m(total.amount)}" +
@@ -125,7 +125,7 @@ object Ai {
         val mInc = incomes.filter { it.date in monthFilter }
         sb.appendLine("Month income total: ${m(month.income)}")
         mInc.take(30).forEach { sb.appendLine("  + ${it.date} (${wd(it.date)}) ${it.source}: ${m(it.amount)}") }
-        sb.appendLine("Month allocation base: income ${m(month.income)} - fixed = NI ${m(month.allocation.percentBase)}; per-category month allocations:")
+        sb.appendLine("Month allocation base: income ${m(month.income)} - fixed categories = ${m(month.allocation.percentBase)}; per-category month allocations:")
         month.lines.forEach { sb.appendLine("  - ${it.category.name}: ${m(it.allocated)}${if (it.carried.isZero) "" else " + carried over ${m(it.carried)}"}") }
         sb.appendLine("Month real spending so far: ${m(mExp.filter { !isSaving(it) }.sumMoney { it.amount })} after $elapsedDays of $totalDays days")
         sb.appendLine("Month savings contributions so far: ${m(mExp.filter { isSaving(it) }.sumMoney { it.amount })}")

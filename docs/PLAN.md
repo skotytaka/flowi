@@ -29,7 +29,7 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 | 5 Planning | Done, awaiting the owner's manual check | 1.0.0-alpha06 (versionCode 105) |
 | 6 Insights and AI | Done, awaiting the owner's manual check | 1.0.0-alpha07 (versionCode 106) |
 | 7 Convenience and polish | Done, awaiting the owner's manual check; Slovak bank presets wait for sample files | 1.0.0-alpha08 (versionCode 107) |
-| Full test and fixes | Done (automated tests, lint and a test copy on the phone); fingerprint, voice and AI with a key wait for the owner | 1.0.0-alpha09 (versionCode 108) |
+| Full test and fixes | Done (automated tests, lint and a test copy on the phone); AI analysis, typed entries and receipts checked with Claude; fingerprint and voice wait for the owner | 1.0.0-alpha09 (versionCode 108) |
 
 **1b notes.** Room schema stays v1 (no migration needed; alpha01 data is kept as is). Item 2's planned "export old data" button is on a screen shown instead of the app when the `jb_v3` move fails; the app no longer runs on the old data in that case. Charts keep a left-to-right axis in Arabic. Amount fields also accept a comma as decimal separator. Desugaring (item 9) was dropped by decision 7.
 

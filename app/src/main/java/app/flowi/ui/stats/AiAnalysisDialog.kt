@@ -81,14 +81,15 @@ fun AiAnalysisDialog(
                 TextButton(onClick = { attempt++ }) {
                     Text(t(tr, "retry"), color = th.accent, fontWeight = FontWeight.SemiBold)
                 }
-            } else {
+            } else if (result != null || noKey) {
                 TextButton(onClick = onDismiss) {
                     Text(t(tr, "ok"), color = th.accent, fontWeight = FontWeight.SemiBold)
                 }
             }
         },
         dismissButton = {
-            TextButton(onClick = onDismiss) { Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f)) }
+            // next to "OK" it would do the same thing
+            if (result == null && !noKey) TextButton(onClick = onDismiss) { Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f)) }
         },
         containerColor = th.cardBg,
         shape          = RoundedCornerShape(24.dp)
