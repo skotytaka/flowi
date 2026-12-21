@@ -5,7 +5,7 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha04 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha05 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
@@ -17,6 +17,7 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Optional overdraft per category, with warnings when a category runs low
 - Unallocated bucket for money not assigned to any category
 - Long-press drag to reorder categories
+- Subcategories (one level): an expense can go to a subcategory, the budget rule stays on the category above it
 - Deleting a category that has expenses archives it: its expenses stay in history and stats
 
 **Accounts and currencies**
@@ -34,12 +35,19 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Undo: a deleted entry or category can be restored from the snackbar for a few seconds
 - Split a single expense across several categories
 - Date picker with a "today" shortcut
+- Recurring income and expenses (daily, weekly, monthly, yearly, every N; until a date or a number of times): added by themselves, or waiting in an inbox for your OK; dates missed while the phone was off are caught up without duplicates
+- Favourites: one tap on Home adds an entry you make often
+- Tags, notes, a place (typed, or from one approximate position when you ask) and a photo (camera app or picker) on any entry; photos are saved smaller and without location or camera data
+
+**Notifications (optional, each one can be turned on by itself)**
+- Reminder before a recurring payment, entries waiting for your OK, and a category that is used up
 
 **Stats and history**
 - Charts by category, by day and by month
 - Period filter: all time, this month, this year
 - Configurable month reset day (the budget month can start on any day)
-- Full history of income, expenses and transfers with filtering
+- Full history of income, expenses and transfers with search (notes, descriptions, places), filters by amount, date, account, category and tag, totals of the result, and saved filters
+- Totals per tag
 
 **AI analysis (optional)**
 - Sends a summary of the budget to Gemini, ChatGPT or Claude and shows the analysis in the app language
@@ -49,6 +57,7 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Data is stored in a local Room (SQLite) database; money is kept as exact cents, exchange rates as exact decimals, and every total is computed from the entries
 - Nothing goes to Google's cloud backup or device transfer: data leaves the phone only as a file you export
 - Export all data to a file, optionally encrypted with a password (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations); import detects encrypted, plain and 0.9.x files
+- Full backup (.zip) with the photos of your entries, also encrypted when you set a password; the normal backup has no photos
 - Automatic backup weekly or monthly to a folder you choose, keeping the last 3/5/10/20 files, optionally encrypted
 - Backups from every earlier version (0.9.x) import correctly; every import is verified before it is saved, and Flowi shows a report of counts, totals and anything it had to correct
 - Delete data by period, by category, or everything (settings and keys are kept)
@@ -88,12 +97,18 @@ app/src/main/java/app/flowi/
   domain/currency/      currency table, exchange-rate lookups, conversion into the main currency
   data/db/              Room database, entities, DAOs, mappers
   data/repository/      budget, account, transfer, rate, settings and backup repositories
+  data/recurring/       daily job for recurring entries
+  data/notify/          notification channels and posting
+  data/photo/           photos of entries: import, resize, cleanup
+  data/place/           one approximate position and its name
   data/fx/              Frankfurter client and the daily exchange-rate job
   data/backup/          backup file format, automatic backup worker
   data/crypto/          Keystore secrets, encrypted backup files
   data/security/        app lock: PIN hashing, wrong-PIN waits, fingerprint key, reset
   data/legacy/          0.9.x import: parsing, planning, verification report
   data/ai/              AI analysis providers
+  domain/recurring/     recurring dates and rules (pure Kotlin)
+  domain/search/        history filters
   ui/lock/              lock screen, PIN keypad and dialogs, fingerprint prompt
   ui/accounts/          accounts card, account, group and transfer dialogs
   ui/rates/             exchange rates in Settings, manual rates, converter
