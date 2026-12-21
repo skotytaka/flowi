@@ -85,10 +85,5 @@ fun NotificationsSection(vm: SettingsViewModel, th: AppThemeData, tr: Map<String
 }
 
 @Composable
-private fun NotifySwitch(label: String, on: Boolean, th: AppThemeData, onChange: (Boolean) -> Unit) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(label, color = th.fg, fontSize = 14.sp, modifier = Modifier.weight(1f))
-        Switch(checked = on, onCheckedChange = onChange,
-            colors = SwitchDefaults.colors(checkedThumbColor = th.bg, checkedTrackColor = th.accent))
-    }
-}
+private fun NotifySwitch(label: String, on: Boolean, th: AppThemeData, onChange: (Boolean) -> Unit) =
+    app.flowi.ui.components.SwitchRow(label, null, on, th, onChange = onChange)

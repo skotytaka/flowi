@@ -1,7 +1,7 @@
 package app.flowi.ui.lock
 
-import android.app.Activity
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +30,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -94,7 +93,7 @@ fun LockScreen(
     notice: String? = null,
     biometricButton: (@Composable () -> Unit)? = null,
 ) {
-    val activity = LocalContext.current as? Activity
+    val activity = LocalActivity.current
     BackHandler { activity?.moveTaskToBack(true) }
 
     val scope = rememberCoroutineScope()

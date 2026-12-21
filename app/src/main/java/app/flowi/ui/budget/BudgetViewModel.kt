@@ -135,12 +135,14 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     val inMain: StateFlow<InMain> = combine(data, converter) { d, conv -> MainCurrency.of(d, conv) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, InMain(BudgetData(), emptyList(), "USD"))
 
-    val home: StateFlow<HomeUiState> = combine(data, inMain, settings, period, converter) { d, m, s, p, conv ->
+    val home: StateFlow<HomeUiState> = combine(combine(data, c.today) { d, _ -> d }, inMain, settings, period, converter) { d, m, s, p, conv ->
         val summary = BudgetCalculator.summarize(m.data, PeriodFilter(p, s.monthResetDay, c.clock))
         HomeUiState(p, d, summary, AccountTotals.home(d, conv), s.currency, conv, m.unconverted)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState())
 
     fun setPeriod(p: BudgetPeriod) { period.value = p }
+
+    fun refreshToday() = c.refreshToday()
 
     /** Summary of the current data for [p]; used by dialogs to show what is left. */
     fun summary(p: BudgetPeriod): BudgetSummary =
@@ -301,8 +303,8 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     val savedFilters: StateFlow<List<SavedFilter>> =
         c.savedFilters.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val history: StateFlow<HistoryUiState> = combine(data, historyFilter, settings, converter) { d, f, s, conv ->
-        val rows = f.existing(d).apply(d, s.monthResetDay, LocalDate.now(c.clock))
+    val history: StateFlow<HistoryUiState> = combine(data, historyFilter, settings, converter, c.today) { d, f, s, conv, today ->
+        val rows = f.existing(d).apply(d, s.monthResetDay, today)
         HistoryUiState(d, f, rows, filterTotals(rows, d, conv))
     }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
 
@@ -403,9 +405,8 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     /** Safe to spend, forecast, goals and debt totals of the current budget month. */
     val plan: StateFlow<PlanUiState?> = combine(
         combine(data, inMain, converter) { d, m, conv -> Triple(d, m.data, conv) }, settings,
-        combine(rules, pending, c.recurring.observeEntryIds()) { r, p, ids -> Triple(r, p, ids) },
-    ) { (d, main, conv), s, (rules, waiting, made) ->
-        val today = LocalDate.now(c.clock)
+        combine(rules, pending, c.recurring.observeEntryIds()) { r, p, ids -> Triple(r, p, ids) }, c.today,
+    ) { (d, main, conv), s, (rules, waiting, made), today ->
         val filter = PeriodFilter(BudgetPeriod.MONTH, s.monthResetDay, today)
         val month = BudgetCalculator.summarize(main, filter)
         val upcoming = Planning.upcoming(rules, waiting.map { it.date to it.rule }, d, conv, filter, today)
@@ -419,6 +420,13 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     init {
+        // the first account in another currency: fetch rates now, not at the next daily run
+        viewModelScope.launch {
+            combine(data, settings, rates) { d, s, fx -> d.accounts.any { !it.isArchived && it.currency != s.currency && fx.rate(it.currency, s.currency, null) == null } }
+                .distinctUntilChanged().collect { missing ->
+                    if (missing) runCatching { app.flowi.data.fx.RatesWorker.now(c.appContext) }
+                }
+        }
         // late entries and changed settings change what the last month left over
         viewModelScope.launch {
             combine(data, settings, rates) { d, _, _ -> d }.collectLatest { d ->

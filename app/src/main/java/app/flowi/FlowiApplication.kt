@@ -77,6 +77,10 @@ class FlowiApplication : Application() {
 /** Manual dependency wiring: one instance of each repository for the whole app. */
 class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone()) {
     val appContext: Context = context.applicationContext
+
+    /** The current day. Screens left open past midnight follow it; [refreshToday] is called while one is visible. */
+    val today = kotlinx.coroutines.flow.MutableStateFlow(java.time.LocalDate.now(clock))
+    fun refreshToday() { today.value = java.time.LocalDate.now(clock) }
     val database: FlowiDatabase = FlowiDatabase.get(appContext)
     val settings = SettingsRepository(database, SecretBox(KeystoreSecretCipher()))
     val budget = BudgetRepository(database, clock)

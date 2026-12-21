@@ -17,7 +17,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.OutlinedTextField
 import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton

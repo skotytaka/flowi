@@ -57,6 +57,8 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
+import app.flowi.ui.components.CheckRow
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +97,12 @@ fun InMainLine(vm: BudgetViewModel, account: Long?, amount: Money, inMain: Money
     )
 }
 
+/** Why OK did nothing: the amount is empty, zero or not a number. */
+@Composable
+fun AmountError(show: Boolean, tr: Map<String, String>) {
+    if (show) Text(t(tr, "amount_invalid"), fontSize = 12.sp, color = kBad)
+}
+
 /** Display name of a category; the Unallocated row is shown translated. */
 fun catDisplay(c: Category?, tr: Map<String, String>): String =
     when {
@@ -129,6 +137,7 @@ fun IncomeDialog(
     var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
     var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
     var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
+    var amountError by remember { mutableStateOf(false) }
     val data by vm.data.collectAsState()
     var account by rememberEntryAccount(vm, draft?.accountId)
     AlertDialog(
@@ -138,13 +147,14 @@ fun IncomeDialog(
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 AccountPicker(data, account, th, tr) { account = it }
                 OutlinedTextField(
-                    value = amountStr, onValueChange = { amountStr = it },
+                    value = amountStr, onValueChange = { amountStr = it; amountError = false }, isError = amountError,
                     label  = { Text(t(tr,"income_amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true, colors = otfColors(th),
                     shape = RoundedCornerShape(12.dp),
                     trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
+                AmountError(amountError, tr)
                 OutlinedTextField(
                     value = source, onValueChange = { source = it },
                     label = { Text(t(tr,"income_source")) },
@@ -163,11 +173,11 @@ fun IncomeDialog(
         confirmButton = {
             TextButton(onClick = {
                 val amt = Money.parse(amountStr) ?: Money.ZERO
+                if (!amt.isPositive) { amountError = true; return@TextButton }
                 if (onSubmit != null) {
-                    if (!amt.isPositive) return@TextButton
                     onSubmit((draft ?: EntryDraft()).copy(type = TxnType.INCOME, amount = amt, categoryId = null,
                         accountId = account, text = source, date = dateStr).with(extras))
-                } else vm.addIncome(source, amt, dateStr, account, extras)  // ignored unless positive; "" = today
+                } else vm.addIncome(source, amt, dateStr, account, extras)  // "" = today
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -286,21 +296,14 @@ fun CategoryDialog(
                     }
                 )
                 if (pctError) {
-                    val usedBps = BudgetCalculator.percentSumExcluding(vm.data.value.categories, existing?.id)
+                    val usedBps = BudgetCalculator.percentSumExcluding(data.categories, existing?.id)
                     val left = (Percent.FULL_BPS - usedBps).coerceAtLeast(0)
                     Text(
                         t(tr,"pct_limit_error").replace("{left}", "%.2f".format(BigDecimal.valueOf(left.toLong(), 2))),
                         fontSize = 11.sp, color = kBad
                     )
                 }
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(
-                        checked         = overdraft,
-                        onCheckedChange = { overdraft = it },
-                        colors          = CheckboxDefaults.colors(checkedColor = th.accent)
-                    )
-                    Text(t(tr,"allow_overdraft"), color = th.fg, fontSize = 13.sp)
-                }
+                CheckRow(t(tr, "allow_overdraft"), overdraft, th) { overdraft = it }
                 PlanFields(planning, existing, CategoryKind.of(kind), data, th, tr, lang, sym) { planning = it; saveError = null }
                 }
                 if (existing != null && existing.isActive) {
@@ -383,6 +386,7 @@ fun SpendDialog(
     var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
     var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
+    var amountError by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     var account by rememberEntryAccount(vm, draft?.accountId)
 
@@ -424,14 +428,15 @@ fun SpendDialog(
                 }
                 AccountPicker(data, account, th, tr) { account = it }
                 OutlinedTextField(
-                    value = amountStr, onValueChange = { amountStr = it },
+                    value = amountStr, onValueChange = { amountStr = it; amountError = false },
                     label = { Text(t(tr,"amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true, colors = otfColors(th),
                     shape = RoundedCornerShape(12.dp),
-                    isError = status == 2,
+                    isError = status == 2 || amountError,
                     trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
+                AmountError(amountError, tr)
                 when (status) {
                     2 -> Text(t(tr,"over_error"), fontSize = 11.sp, color = kBad)
                     1 -> Text(t(tr,"over_warn"), fontSize = 11.sp, color = kWarn)
@@ -459,11 +464,11 @@ fun SpendDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
+                if (!amtVal.isPositive) { amountError = true; return@TextButton }
                 if (onSubmit != null) {
-                    if (!amtVal.isPositive) return@TextButton
                     onSubmit((draft ?: EntryDraft()).copy(type = TxnType.EXPENSE, amount = amtVal, categoryId = target,
                         accountId = account, text = desc, date = dateStr).with(extras))
-                } else vm.addExpense(target, amtVal, desc, dateStr, account, extras)   // ignored unless positive
+                } else vm.addExpense(target, amtVal, desc, dateStr, account, extras)
                 onDismiss()
             }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
         },
@@ -497,6 +502,7 @@ fun EditExpenseDialog(
     var account   by remember { mutableStateOf(expense.accountId) }
     var extras    by remember { mutableStateOf(expense.extras) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
+    var amountError by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
 
     // v0.9.6: overdraft check — the original amount returns to the pool first
@@ -520,11 +526,12 @@ fun EditExpenseDialog(
                 CategoryPicker(data, category, cats, th, tr) { category = it ?: category }
                 AccountPicker(data, account, th, tr, extra = data.account(expense.accountId)) { account = it }
                 OutlinedTextField(
-                    value = amountStr, onValueChange = { amountStr = it }, label = { Text(t(tr,"amount")) },
+                    value = amountStr, onValueChange = { amountStr = it; amountError = false }, isError = status == 2 || amountError, label = { Text(t(tr,"amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
                     trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
+                AmountError(amountError, tr)
                 Text(
                     "${t(tr,"remaining")}: ${remaining.shown(sym)}",
                     fontSize = 11.sp,
@@ -555,9 +562,10 @@ fun EditExpenseDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
+                if (!amtVal.isPositive) { amountError = true; return@TextButton }
                 vm.updateExpense(
                     expense.id, category,
-                    Money.parse(amountStr) ?: expense.amount,
+                    amtVal,
                     desc, date.ifBlank { expense.date }, account, extras
                 )
                 onDismiss()
@@ -585,6 +593,7 @@ fun EditIncomeDialog(
     var date      by remember { mutableStateOf(income.date) }
     var account   by remember { mutableStateOf(income.accountId) }
     var extras    by remember { mutableStateOf(income.extras) }
+    var amountError by remember { mutableStateOf(false) }
     val data by vm.data.collectAsState()
 
     AlertDialog(
@@ -598,11 +607,12 @@ fun EditIncomeDialog(
                 )
                 AccountPicker(data, account, th, tr, extra = data.account(income.accountId)) { account = it }
                 OutlinedTextField(
-                    value = amountStr, onValueChange = { amountStr = it }, label = { Text(t(tr,"amount")) },
+                    value = amountStr, onValueChange = { amountStr = it; amountError = false }, isError = amountError, label = { Text(t(tr,"amount")) },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
                     trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
                 )
+                AmountError(amountError, tr)
                 DateField(
                     value = date, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
@@ -614,9 +624,11 @@ fun EditIncomeDialog(
         },
         confirmButton  = {
             TextButton(onClick = {
+                val amt = Money.parse(amountStr)?.takeIf { it.isPositive }
+                if (amt == null) { amountError = true; return@TextButton }
                 vm.updateIncome(
                     income.id, source,
-                    Money.parse(amountStr) ?: income.amount,
+                    amt,
                     date.ifBlank { income.date }, account, extras
                 )
                 onDismiss()
@@ -678,6 +690,7 @@ fun SplitExpenseDialog(
     var extras  by remember { mutableStateOf(EntryExtras()) }
     var menuFor by remember { mutableStateOf<Int?>(null) }
     var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
+    var amountError by remember { mutableStateOf(false) }
     val haptic = LocalHapticFeedback.current
     var account by rememberEntryAccount(vm)
 
@@ -760,13 +773,13 @@ fun SplitExpenseDialog(
                         }
                         OutlinedTextField(
                             value = part.second,
-                            onValueChange = { parts[i] = parts[i].first to it },
+                            onValueChange = { parts[i] = parts[i].first to it; amountError = false },
                             label = { Text(t(tr,"amount"), fontSize = 11.sp) },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
                             singleLine = true, colors = otfColors(th),
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.width(104.dp),
-                            isError = (statusByCat[part.first] ?: 0) == 2
+                            isError = (statusByCat[part.first] ?: 0) == 2 || (amountError && !amounts[i].isPositive)
                         )
                         if (parts.size > 2) {
                             Box(
@@ -787,6 +800,7 @@ fun SplitExpenseDialog(
                     }
                 }
 
+                AmountError(amountError, tr)
                 if (parts.size < 6) {
                     TextButton(onClick = { parts.add(options.first().id to "") }) {
                         Text("+ ${t(tr,"category")}", color = th.accent, fontSize = 13.sp)
@@ -827,7 +841,8 @@ fun SplitExpenseDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                if (amounts.any { !it.isPositive } || anyBlocked) {
+                amountError = amounts.any { !it.isPositive }
+                if (amountError || anyBlocked) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     shakeTick++          // no-no
                     return@TextButton

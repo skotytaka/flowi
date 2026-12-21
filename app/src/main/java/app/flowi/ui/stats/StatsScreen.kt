@@ -10,6 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -68,8 +69,8 @@ class StatsViewModel(private val c: AppContainer) : ViewModel() {
     val raw: StateFlow<BudgetData> = c.budget.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetData())
 
     val insights: StateFlow<InsightsData?> =
-        combine(inMain, raw, settings, c.recurring.observeEntriesOfRules()) { m, r, s, rules ->
-            Insights.all(m.data, r, rules.values, s.monthResetDay, LocalDate.now(c.clock))
+        combine(inMain, raw, settings, c.recurring.observeEntriesOfRules(), c.today) { m, r, s, rules, today ->
+            Insights.all(m.data, r, rules.values, s.monthResetDay, today)
         }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     suspend fun apiKey(): String = c.settings.apiKey().trim()
@@ -171,7 +172,7 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                                     color = kChartColors[i % kChartColors.size],
                                     label = cat,
                                     value = "${amt.shown(sym)}",
-                                    share = "${if (total.isPositive) amt.minor * 100 / total.minor else 0}%",
+                                    share = "${if (total.isPositive) Math.round(amt.minor * 100.0 / total.minor) else 0}%",
                                     th    = th
                                 )
                             }

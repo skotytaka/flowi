@@ -24,7 +24,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
-import androidx.compose.material3.AlertDialog
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -43,6 +43,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -154,6 +155,7 @@ private fun RuleRow(r: RecurringRule, data: BudgetData, language: String, th: Ap
         }
         Switch(
             checked = !r.paused, onCheckedChange = { onPause(!it) },
+            modifier = Modifier.semantics { contentDescription = ruleTitle(r, data, tr) },
             colors = SwitchDefaults.colors(checkedThumbColor = th.bg, checkedTrackColor = th.accent)
         )
     }
@@ -243,7 +245,8 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
 
     val amount = Money.parse(amountStr)
     val interval = intervalStr.toIntOrNull()?.takeIf { it in 1..Schedule.MAX_INTERVAL }
-    val monthDay = monthDayStr.toIntOrNull()?.takeIf { it in 1..31 }
+    // a day typed for "every month" must not block the other kinds of repeat
+    val monthDay = monthDayStr.toIntOrNull()?.takeIf { it in 1..31 } ?: start.dayOfMonth.takeIf { frequency != Frequency.MONTHLY }
     val end = if (endKind == 1) normalizeDate(endStr.ifBlank { today }) else null
     val count = if (endKind == 2) countStr.toIntOrNull()?.takeIf { it >= 1 } else null
     val input = if (amount != null && amount.isPositive && interval != null && monthDay != null && account != null &&
@@ -336,7 +339,13 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
                     }
                     else -> {}
                 }
-                DateField(value = startStr, label = t(tr, "rec_start"), langCode = language, th = th, tr = tr) { startStr = it }
+                DateField(value = startStr, label = t(tr, "rec_start"), langCode = language, th = th, tr = tr) { picked ->
+                    // the repeat day follows the start date until it was chosen by hand
+                    val new = normalizeDate(picked)?.let { LocalDate.parse(it) } ?: LocalDate.parse(today)
+                    if (existing == null && weekday == start.dayOfWeek.value) weekday = new.dayOfWeek.value
+                    if (existing == null && monthDayStr == "${start.dayOfMonth}") monthDayStr = "${new.dayOfMonth}"
+                    startStr = picked
+                }
                 if (existing == null && start.toString() < today) {
                     Text(t(tr, "rec_past_start"), fontSize = 11.sp, color = th.fg.copy(alpha = 0.55f), lineHeight = 15.sp)
                 }

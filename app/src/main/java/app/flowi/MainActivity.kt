@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
@@ -77,6 +78,8 @@ class MainActivity : FragmentActivity() {
             val report   by main.report.collectAsStateWithLifecycle()
             val onboarding by main.onboarding.collectAsStateWithLifecycle()
             val locked   by lock.locked.collectAsStateWithLifecycle()
+            // keeps the open screen while the lock is shown in its place
+            val screens  = rememberSaveableStateHolder()
             var forgot   by remember { mutableStateOf(false) }
             var resetting by remember { mutableStateOf(false) }
             var resetError by remember { mutableStateOf<String?>(null) }
@@ -162,7 +165,7 @@ class MainActivity : FragmentActivity() {
                             } else if (onboarding) {
                                 Onboarding(s, DefaultAccount.name(s.language), th, tr, main::setLanguage, main::setTheme, main::finishOnboarding)
                             } else {
-                                FlowiApp(s, th, tr)
+                                screens.SaveableStateProvider("app") { FlowiApp(s, th, tr) }
                                 report?.let { r ->
                                     MigrationReportDialog(r, Currencies.symbol(s.currency), th, tr) { main.dismissReport() }
                                 }

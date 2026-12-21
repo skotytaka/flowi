@@ -10,6 +10,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -109,13 +110,7 @@ fun DeleteDataSection(
                     Text(t(tr, "del_with_children"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f), lineHeight = 16.sp)
                 }
                 if (selected != null && !selected.isUnallocated) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Checkbox(
-                            checked = alsoCat, onCheckedChange = { alsoCat = it },
-                            colors = CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg)
-                        )
-                        Text(t(tr, "del_also_category"), color = th.fg, fontSize = 13.sp)
-                    }
+                    app.flowi.ui.components.CheckRow(t(tr, "del_also_category"), alsoCat, th) { alsoCat = it }
                 }
             }
             else -> Text(t(tr, "del_all_note"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))

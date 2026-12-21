@@ -5,6 +5,8 @@ import android.util.Log
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.NetworkType
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
@@ -32,6 +34,15 @@ class RatesWorker(context: Context, params: WorkerParameters) : CoroutineWorker(
 
     companion object {
         private const val PERIODIC = "flowi_fx_rates"
+        private const val ONCE = "flowi_fx_rates_now"
+
+        /** Once, as soon as there is a network: an account has a currency without any rate yet. */
+        fun now(context: Context) {
+            val request = OneTimeWorkRequestBuilder<RatesWorker>()
+                .setConstraints(Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build())
+                .build()
+            WorkManager.getInstance(context).enqueueUniqueWork(ONCE, ExistingWorkPolicy.KEEP, request)
+        }
 
         fun schedule(context: Context) {
             val request = PeriodicWorkRequestBuilder<RatesWorker>(1, TimeUnit.DAYS)

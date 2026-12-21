@@ -1,5 +1,6 @@
 package app.flowi.ui.onboarding
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -81,6 +82,7 @@ fun Onboarding(
     var balance by rememberSaveable { mutableStateOf("") }
     var chosen by rememberSaveable { mutableStateOf(STARTERS.map { it.first }) }
     val amount = if (balance.isBlank()) Money.ZERO else Money.parse(balance)
+    BackHandler(page > 0) { page-- }
     val valid = page != 1 || (name.isNotBlank() && amount != null)
 
     Column(Modifier.fillMaxSize().background(th.bg).safeDrawingPadding().imePadding().padding(horizontal = 20.dp)) {

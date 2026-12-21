@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -269,7 +270,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                 val line = lines[id] ?: return@items
                 val cat  = line.category
                 val modeStrRaw = when (cat.mode) {
-                    CategoryMode.PERCENTAGE -> "${Percent.formatWhole(cat.valueBps)}%"
+                    CategoryMode.PERCENTAGE -> "${Percent.format(cat.valueBps)}%"
                     CategoryMode.MONTHLY    -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_month")}"
                     CategoryMode.ANNUAL     -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_year")}"
                     else                    -> ""
@@ -355,7 +356,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                 }
             }
 
-            if (unalloc != null && unalloc.allocated.isPositive) {
+            if (unalloc != null && (unalloc.allocated.isPositive || unalloc.spent.isPositive)) {
                 item(key = "__unallocated__") {
                     CategoryCard(
                         name     = t(tr,"unallocated"),

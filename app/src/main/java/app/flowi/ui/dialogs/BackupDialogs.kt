@@ -1,11 +1,13 @@
 package app.flowi.ui.dialogs
 
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.material3.AlertDialog
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.OutlinedSecureTextField
 import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton
@@ -69,14 +71,8 @@ fun ExportBackupDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(tr, "export_data"), color = th.fg, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                androidx.compose.foundation.layout.Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                    androidx.compose.material3.Checkbox(
-                        photos, { photos = it },
-                        colors = androidx.compose.material3.CheckboxDefaults.colors(checkedColor = th.accent, checkmarkColor = th.bg)
-                    )
-                    Text(t(tr, "export_with_photos"), color = th.fg, fontSize = 13.sp)
-                }
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                app.flowi.ui.components.CheckRow(t(tr, "export_with_photos"), photos, th) { photos = it }
                 if (!photos) Text(t(tr, "export_no_photos_note"), color = th.fg.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 15.sp)
                 PasswordField(password, t(tr, "backup_password"), th) { password = it; mismatch = false }
                 if (password.isNotEmpty()) {
@@ -117,7 +113,7 @@ fun BackupPasswordDialog(
         onDismissRequest = onDismiss,
         title = { Text(t(tr, "import_password_title"), color = th.fg, fontWeight = FontWeight.Bold) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 PasswordField(password, t(tr, "password"), th) { password = it }
                 if (error != null) Text(error, color = kBad, fontSize = 12.sp)
             }

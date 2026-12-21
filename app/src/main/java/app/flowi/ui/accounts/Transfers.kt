@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -114,10 +115,10 @@ fun TransferDialog(
                         modifier = Modifier.fillMaxWidth()
                     )
                     val info = when {
-                        fromAmt != null && toAmt != null && fromAmt.isPositive && toAmt.isPositive && toEdited ->
-                            "1 ${fromAcc!!.currency} = ${formatRate(TransferRepository.effectiveRate(fromAmt, toAmt))} ${toAcc.currency}"
-                        quote != null ->
-                            "1 ${fromAcc!!.currency} = ${formatRate(quote.rate)} ${toAcc.currency} · " +
+                        fromAcc != null && fromAmt != null && toAmt != null && fromAmt.isPositive && toAmt.isPositive && toEdited ->
+                            "1 ${fromAcc.currency} = ${formatRate(TransferRepository.effectiveRate(fromAmt, toAmt))} ${toAcc.currency}"
+                        fromAcc != null && quote != null ->
+                            "1 ${fromAcc.currency} = ${formatRate(quote.rate)} ${toAcc.currency} · " +
                                 (if (quote.manual) t(tr, "rate_manual") + " · " else "") +
                                 t(tr, "rate_date").replace("{date}", formatRateDate(quote.date, lang))
                         else -> t(tr, "transfer_no_rate")

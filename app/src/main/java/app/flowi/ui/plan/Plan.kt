@@ -18,7 +18,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.AlertDialog
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -63,7 +63,7 @@ import app.flowi.ui.dialogs.ConfirmDialog
 import app.flowi.ui.dialogs.catDisplay
 import app.flowi.ui.rates.CurrencyDropdown
 import app.flowi.ui.rates.formatRateDate
-import app.flowi.ui.settings.SwitchRow
+import app.flowi.ui.components.SwitchRow
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad

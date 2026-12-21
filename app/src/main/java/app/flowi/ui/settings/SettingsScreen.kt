@@ -406,10 +406,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                     th          = th
                 ) { vm.setAutoKeep(it.toInt()) }
                 Spacer(Modifier.height(6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(t(tr, "auto_backup_photos"), color = th.fg, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    Switch(ab.photos, { vm.setAutoPhotos(it) }, colors = SwitchDefaults.colors(checkedThumbColor = th.bg, checkedTrackColor = th.accent))
-                }
+                app.flowi.ui.components.SwitchRow(t(tr, "auto_backup_photos"), null, ab.photos, th) { vm.setAutoPhotos(it) }
                 Spacer(Modifier.height(6.dp))
                 // shown once the saved password has been loaded
                 pwField?.let { loaded ->

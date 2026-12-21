@@ -1,6 +1,7 @@
 package app.flowi.data.notify
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -206,7 +207,10 @@ class Notifier(
                     .setContentTitle(context.getString(R.string.app_name)).build()
             )
             .build()
-        runCatching { NotificationManagerCompat.from(context).notify(id, n) }   // SecurityException if revoked meanwhile
+        if (!canPost()) return
+        @SuppressLint("MissingPermission")      // canPost checked it; revoked meanwhile is a SecurityException
+        fun show() = NotificationManagerCompat.from(context).notify(id, n)
+        runCatching { show() }
     }
 
     private suspend fun readState(): NotificationState = runCatching {

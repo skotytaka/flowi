@@ -2,7 +2,20 @@
 
 package app.flowi.ui
 
+import androidx.activity.compose.LocalActivity
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalAccessibilityManager
+import androidx.core.view.WindowCompat
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -16,6 +29,8 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -122,6 +137,15 @@ fun FlowiThemed(settings: AppSettings, content: @Composable (AppThemeData, Map<S
     )
     val tr = kT[settings.language] ?: kT.getValue("en")
 
+    // dark status-bar and navigation icons on light themes, light ones on dark themes
+    val activity = LocalActivity.current
+    val lightBars = base.bg.luminance() > 0.5f
+    if (activity != null) SideEffect {
+        WindowCompat.getInsetsController(activity.window, activity.window.decorView).run {
+            isAppearanceLightStatusBars = lightBars; isAppearanceLightNavigationBars = lightBars
+        }
+    }
+
     // Arabic is laid out right to left, every other language left to right,
     // whatever the phone's own language is.
     val direction = if (settings.language == "ar") LayoutDirection.Rtl else LayoutDirection.Ltr
@@ -129,7 +153,10 @@ fun FlowiThemed(settings: AppSettings, content: @Composable (AppThemeData, Map<S
     MaterialTheme(
         colorScheme = MaterialTheme.colorScheme.copy(
             background = th.bg, surface = th.cardBg,
-            primary = th.accent, onBackground = th.fg, onSurface = th.fg
+            primary = th.accent, onBackground = th.fg, onSurface = th.fg,
+            // the default colors have a lilac tint that no Flowi theme has
+            surfaceTint = th.cardBg, outline = th.fg.copy(alpha = 0.35f), outlineVariant = th.fg.copy(alpha = 0.2f), onSurfaceVariant = th.fg.copy(alpha = 0.7f),
+            surfaceContainerLowest = th.cardBg, surfaceContainerLow = th.cardBg, surfaceContainer = th.cardBg, surfaceContainerHigh = th.cardBg, surfaceContainerHighest = th.cardBg
         )
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides direction, LocalHideAmounts provides settings.hideAmounts, LocalLanguage provides settings.language) {
@@ -172,7 +199,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     val statsVm: StatsViewModel       = viewModel(factory = flowiViewModelFactory { StatsViewModel(it) })
     val settingsVm: SettingsViewModel = viewModel(factory = flowiViewModelFactory { SettingsViewModel(it) })
     val lang = settings.language
-    var tab          by remember { mutableIntStateOf(0) }
+    var tab          by rememberSaveable { mutableIntStateOf(0) }
     // a tapped notification: Home (inbox, budgets) or Settings (recurring)
     val openRequest by app.flowi.data.notify.OpenTarget.request.collectAsState()
     val budgetData by budgetVm.data.collectAsState()
@@ -200,15 +227,26 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
 
     LaunchedEffect(tab) { fabOpen = false }
 
+    // an app left open past midnight: months, "today" and what is safe to spend follow the new day
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            while (true) { budgetVm.refreshToday(); delay(30_000) }
+        }
+    }
+
     // Undo after a delete: the snackbar stays about 5 seconds. A newer delete
     // replaces the offer (the older one stays deleted).
     val snackbar = remember { SnackbarHostState() }
     val currentTr by rememberUpdatedState(tr)
+    // longer for people who set "time to take action" in the phone's accessibility settings
+    val undoTime = LocalAccessibilityManager.current?.calculateRecommendedTimeoutMillis(5_000, containsIcons = false, containsText = true, containsControls = true) ?: 5_000
+    val currentUndoTime by rememberUpdatedState(undoTime)
     LaunchedEffect(budgetVm) {
         launch {
             budgetVm.undoOffers.collectLatest { action ->
                 // cancelling showSnackbar (timeout or a newer delete) dismisses it
-                val result = withTimeoutOrNull(5_000) {
+                val result = withTimeoutOrNull(currentUndoTime) {
                     snackbar.showSnackbar(
                         t(currentTr, action.messageKey),
                         actionLabel = t(currentTr, "undo"),
@@ -293,88 +331,18 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
             // Quick-add: the + expands into "Add Expense" / "Add Income"
             if (tab != 3) {
                 Column(
+                    // a phone held sideways is too low for the whole opened menu
+                    Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true),
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    AnimatedVisibility(
-                        visible = fabOpen,
-                        enter   = fadeIn(tween(110)) + slideInVertically(tween(110)) { it / 3 },
-                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
-                    ) {
-                        ExtendedFloatingActionButton(
-                            text           = { Text(t(tr,"smart_receipt"), fontSize = 13.sp) },
-                            icon           = { Text("🧾", Modifier.clearAndSetSemantics {}) },
-                            onClick        = { fabOpen = false; smartReceipt = true },
-                            containerColor = th.cardBg,
-                            contentColor   = th.fg
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = fabOpen,
-                        enter   = fadeIn(tween(115)) + slideInVertically(tween(115)) { it / 3 },
-                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
-                    ) {
-                        ExtendedFloatingActionButton(
-                            text           = { Text(t(tr,"smart_title"), fontSize = 13.sp) },
-                            icon           = { Text("✎", Modifier.clearAndSetSemantics {}) },
-                            onClick        = { fabOpen = false; smartText = true },
-                            containerColor = th.cardBg,
-                            contentColor   = th.fg
-                        )
-                    }
+                    FabItem(fabOpen, 110, "🧾", Color.Unspecified, t(tr, "smart_receipt"), th) { fabOpen = false; smartReceipt = true }
+                    FabItem(fabOpen, 115, "✎", Color.Unspecified, t(tr, "smart_title"), th) { fabOpen = false; smartText = true }
                     // Transfers need two accounts
-                    AnimatedVisibility(
-                        visible = fabOpen && budgetData.activeAccounts.size > 1,
-                        enter   = fadeIn(tween(120)) + slideInVertically(tween(120)) { it / 3 },
-                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
-                    ) {
-                        ExtendedFloatingActionButton(
-                            text           = { Text(t(tr,"add_transfer"), fontSize = 13.sp) },
-                            icon           = { Text(flowArrow(), Modifier.clearAndSetSemantics {}, color = th.accent, fontWeight = FontWeight.Bold) },
-                            onClick        = { fabOpen = false; quickTransfer = true },
-                            containerColor = th.cardBg,
-                            contentColor   = th.fg
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = fabOpen,
-                        enter   = fadeIn(tween(140)) + slideInVertically(tween(140)) { it / 3 },
-                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
-                    ) {
-                        ExtendedFloatingActionButton(
-                            text           = { Text(t(tr,"split_expense"), fontSize = 13.sp) },
-                            icon           = { Text("⇄", Modifier.clearAndSetSemantics {}, color = kBad, fontWeight = FontWeight.Bold) },
-                            onClick        = { fabOpen = false; quickSplit = true },
-                            containerColor = th.cardBg,
-                            contentColor   = th.fg
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = fabOpen,
-                        enter   = fadeIn(tween(160)) + slideInVertically(tween(160)) { it / 3 },
-                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
-                    ) {
-                        ExtendedFloatingActionButton(
-                            text           = { Text(t(tr,"add_income"), fontSize = 13.sp) },
-                            icon           = { Text("↑", Modifier.clearAndSetSemantics {}, color = kGood, fontWeight = FontWeight.Bold) },
-                            onClick        = { fabOpen = false; quickIncome = true },
-                            containerColor = th.cardBg,
-                            contentColor   = th.fg
-                        )
-                    }
-                    AnimatedVisibility(
-                        visible = fabOpen,
-                        enter   = fadeIn(tween(200)) + slideInVertically(tween(200)) { it / 3 },
-                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
-                    ) {
-                        ExtendedFloatingActionButton(
-                            text           = { Text(t(tr,"add_expense"), fontSize = 13.sp) },
-                            icon           = { Text("↓", Modifier.clearAndSetSemantics {}, color = kBad, fontWeight = FontWeight.Bold) },
-                            onClick        = { fabOpen = false; quickExpense = true },
-                            containerColor = th.cardBg,
-                            contentColor   = th.fg
-                        )
-                    }
+                    FabItem(fabOpen && budgetData.activeAccounts.size > 1, 120, flowArrow(), th.accent, t(tr, "add_transfer"), th) { fabOpen = false; quickTransfer = true }
+                    FabItem(fabOpen, 140, "⇄", kBad, t(tr, "split_expense"), th) { fabOpen = false; quickSplit = true }
+                    FabItem(fabOpen, 160, "↑", kGood, t(tr, "add_income"), th) { fabOpen = false; quickIncome = true }
+                    FabItem(fabOpen, 200, "↓", kBad, t(tr, "add_expense"), th) { fabOpen = false; quickExpense = true }
                     FloatingActionButton(
                         onClick        = { fabOpen = !fabOpen },
                         containerColor = th.accent,
@@ -416,6 +384,23 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     if (smartText)    SmartEntryDialog(false, budgetVm, lang, tr, th) { smartText = false }
     if (smartReceipt) SmartEntryDialog(true, budgetVm, lang, tr, th) { smartReceipt = false }
     if (quickTransfer) TransferDialog(null, budgetVm, lang, th, tr) { quickTransfer = false }
+}
+
+/** One line of the opened + menu. The button's own text is not read out by screen readers, so it is named here. */
+@Composable
+private fun FabItem(visible: Boolean, enterMs: Int, icon: String, iconColor: Color, label: String, th: AppThemeData, onClick: () -> Unit) = AnimatedVisibility(
+    visible = visible,
+    enter   = fadeIn(tween(enterMs)) + slideInVertically(tween(enterMs)) { it / 3 },
+    exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
+) {
+    ExtendedFloatingActionButton(
+        text           = { Text(label, fontSize = 13.sp) },
+        icon           = { Text(icon, Modifier.clearAndSetSemantics {}, color = iconColor, fontWeight = FontWeight.Bold) },
+        onClick        = onClick,
+        modifier       = Modifier.semantics { contentDescription = label },
+        containerColor = th.cardBg,
+        contentColor   = th.fg
+    )
 }
 
 // ── Custom nav icons (drawn, so no extra icon dependency is needed) ──────────

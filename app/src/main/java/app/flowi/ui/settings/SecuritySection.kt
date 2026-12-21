@@ -24,6 +24,7 @@ import androidx.compose.ui.unit.sp
 import app.flowi.data.security.LockGrace
 import app.flowi.ui.components.AccordionSection
 import app.flowi.ui.components.SquareSegmented
+import app.flowi.ui.components.SwitchRow
 import app.flowi.ui.lock.LocalLockManager
 import app.flowi.ui.lock.PinCheckDialog
 import app.flowi.ui.lock.PinSetupDialog
@@ -40,26 +41,6 @@ import app.flowi.ui.lock.biometricAvailability
 import app.flowi.ui.lock.findFragmentActivity
 import app.flowi.ui.lock.isBiometricCancel
 import app.flowi.ui.lock.showBiometricPrompt
-
-/** A label (with an optional note under it) and a switch. */
-@Composable
-fun SwitchRow(label: String, note: String?, checked: Boolean, th: AppThemeData, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
-    Row(Modifier.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        Column(Modifier.weight(1f)) {
-            Text(label, color = th.fg.copy(alpha = if (enabled) 1f else 0.5f), fontSize = 14.sp)
-            note?.let { Text(it, color = th.fg.copy(alpha = 0.5f), fontSize = 11.sp, lineHeight = 15.sp) }
-        }
-        Spacer(Modifier.width(10.dp))
-        Switch(
-            checked = checked, onCheckedChange = onChange, enabled = enabled,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = th.bg, checkedTrackColor = th.accent,
-                uncheckedThumbColor = th.fg.copy(alpha = 0.6f), uncheckedTrackColor = th.fg.copy(alpha = 0.1f),
-                uncheckedBorderColor = th.fg.copy(alpha = 0.3f)
-            )
-        )
-    }
-}
 
 private enum class PinFlow { NONE, CREATE, DISABLE, CHANGE_CHECK, CHANGE_NEW }
 

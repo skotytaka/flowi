@@ -9,6 +9,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -60,7 +61,7 @@ fun ConverterDialog(vm: RatesViewModel, th: AppThemeData, tr: Map<String, String
                     converted == null -> Text(t(tr, "rate_missing_long"), color = kBad, fontSize = 13.sp)
                     else -> {
                         Text(
-                            "${amount.shown(Currencies.symbol(from))} = ${if (converted.rate != null) "≈ " else ""}${converted.amount.shown(Currencies.symbol(to))}",
+                            "${amount.shown(Currencies.symbol(from))} ${if (converted.rate != null) "≈" else "="} ${converted.amount.shown(Currencies.symbol(to))}",
                             color = th.fg, fontWeight = FontWeight.Bold, fontSize = 18.sp
                         )
                         converted.rate?.let { q ->

@@ -291,6 +291,8 @@ internal val kSk: Map<String, String> = mapOf(
     "transfer_no_rate"         to "Zatiaľ bez kurzu: zadaj obe sumy.",
     "transfer_same_account"    to "Vyber dva rôzne účty.",
     "transfer_invalid"         to "Zadaj sumy väčšie ako nula.",
+    "amount_invalid"           to "Zadaj platnú sumu väčšiu ako nula.",
+    "csv_export_done"          to "Tabuľka uložená",
     "note"                     to "Poznámka",
     "transfers_lbl"            to "Prevody",
     "deleted_transfer"         to "Prevod zmazaný",

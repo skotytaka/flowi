@@ -23,7 +23,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material3.AlertDialog
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
@@ -98,7 +98,7 @@ fun CsvSection(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     val save = rememberLockAwareLauncher(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
         if (uri != null) scope.launch {
             val ok = vm.exportCsv(uri, options, { k -> t(tr, k) }) { id -> catPath(vm.data.value, id, tr) }
-            status = t(tr, if (ok) "export_done" else "csv_export_failed") to !ok
+            status = t(tr, if (ok) "csv_export_done" else "csv_export_failed") to !ok
         }
     }
     val open = rememberLockAwareLauncher(ActivityResultContracts.OpenDocument()) { uri ->

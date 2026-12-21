@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.ShoppingCart
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.*
+import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,6 +74,13 @@ import app.flowi.ui.theme.otfColors
 // ── Accounts ─────────────────────────────────────────────────────────────────
 // Where money is kept. Each account has its own currency; its balance is the
 // starting balance plus incomes, minus expenses, plus and minus transfers.
+
+/** At most 16 characters, cut between whole symbols: one flag or family emoji has many characters. */
+internal fun wholeSymbols(typed: String, max: Int = 16): String {
+    val s = typed.trim()
+    if (s.length <= max) return s
+    return s.take(java.text.BreakIterator.getCharacterInstance().apply { setText(s) }.preceding(max + 1))
+}
 
 /** Material icons an account can use (stored as "mi:<key>"); anything else is an emoji. */
 val kAccountIcons: Map<String, ImageVector> = linkedMapOf(
@@ -335,20 +343,21 @@ fun AccountDialog(
                 )
                 Text(t(tr, "account_icon"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (kAccountEmoji + kAccountIcons.keys.map { "mi:$it" }).forEach { key ->
+                    (kAccountEmoji + kAccountIcons.keys.map { "mi:$it" }).forEachIndexed { i, key ->
                         val sel = icon == key || (icon.isBlank() && key == kAccountEmoji.first())
                         Box(
                             Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape)
                                 .border(if (sel) 2.dp else 1.dp, if (sel) th.accent else th.fg.copy(alpha = 0.15f), CircleShape)
                                 .clickable(role = Role.RadioButton) { icon = key }
-                                .semantics { this.selected = sel },
+                                // a drawn icon has no name of its own, unlike an emoji
+                                .semantics { this.selected = sel; if (key.startsWith("mi:")) contentDescription = "${t(tr, "account_icon")} ${i + 1}" },
                             contentAlignment = Alignment.Center
                         ) { AccountIconContent(key, accountColor(color), 40) }
                     }
                 }
                 OutlinedTextField(
                     value = if (icon.startsWith("mi:")) "" else icon,
-                    onValueChange = { icon = it.trim().take(8) },
+                    onValueChange = { icon = wholeSymbols(it) },
                     label = { Text(t(tr, "own_emoji")) },
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
                 )
@@ -396,16 +405,7 @@ fun AccountDialog(
                     isError = startStr.isNotBlank() && Money.parse(startStr) == null
                 )
                 Text(t(tr, "starting_balance_hint"), fontSize = 11.sp, color = th.fg.copy(alpha = 0.45f))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) {
-                        Text(t(tr, "include_in_total"), color = th.fg, fontSize = 13.sp)
-                        Text(t(tr, "include_in_total_hint"), color = th.fg.copy(alpha = 0.45f), fontSize = 11.sp)
-                    }
-                    Switch(
-                        checked = include, onCheckedChange = { include = it },
-                        colors = SwitchDefaults.colors(checkedTrackColor = th.accent)
-                    )
-                }
+                app.flowi.ui.components.SwitchRow(t(tr, "include_in_total"), t(tr, "include_in_total_hint"), include, th) { include = it }
                 AccountGroupPicker(data, groupId, th, tr) { groupId = it }
                 error?.let { Text(it, color = kBad, fontSize = 12.sp) }
                 if (existing != null) {
