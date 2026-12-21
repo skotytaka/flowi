@@ -95,13 +95,24 @@ class PhotoStore(private val context: Context) {
         return Bitmap.createBitmap(b, 0, 0, b.width, b.height, m, true)
     }
 
+    /** The photo as a JPEG of at most [side] pixels a side, in base64, to send to an AI provider. Carries no EXIF data. */
+    suspend fun jpegBase64(name: String, side: Int = SEND_SIDE): String? = withContext(Dispatchers.IO) {
+        val b = load(name, side) ?: return@withContext null
+        val scale = (side.toFloat() / maxOf(b.width, b.height)).coerceAtMost(1f)
+        val small = if (scale == 1f) b else Bitmap.createScaledBitmap(b, (b.width * scale).toInt().coerceAtLeast(1), (b.height * scale).toInt().coerceAtLeast(1), true)
+        val out = java.io.ByteArrayOutputStream()
+        if (!small.compress(Bitmap.CompressFormat.JPEG, QUALITY, out)) return@withContext null
+        android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP)
+    }
+
     /** A small version for a list or dialog; null when the file is missing (e.g. after a JSON import). */
     suspend fun load(name: String, side: Int): Bitmap? = withContext(Dispatchers.IO) {
         val f = file(name)?.takeIf { it.exists() } ?: return@withContext null
         runCatching {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            BitmapFactory.decodeFile(f.path, bounds)
-            BitmapFactory.decodeFile(f.path, BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, side) })
+            f.inputStream().use { BitmapFactory.decodeStream(it, null, bounds) }
+            val options = BitmapFactory.Options().apply { inSampleSize = sampleSize(bounds.outWidth, bounds.outHeight, side) }
+            f.inputStream().use { BitmapFactory.decodeStream(it, null, options) }
         }.getOrNull()
     }
 
@@ -135,6 +146,8 @@ class PhotoStore(private val context: Context) {
 
     companion object {
         const val MAX_SIDE = 2000
+        /** Enough to read a receipt. */
+        const val SEND_SIDE = 1600
         private const val QUALITY = 85
 
         /** Largest power of two that keeps the longer side at least [side]. */

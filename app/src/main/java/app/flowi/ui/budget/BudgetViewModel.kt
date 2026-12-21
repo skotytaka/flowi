@@ -48,7 +48,14 @@ import app.flowi.domain.search.HistoryEntry
 import app.flowi.domain.search.TxnFilter
 import app.flowi.domain.search.filterTotals
 import java.time.LocalDate
+import app.flowi.data.ai.Ai
+import app.flowi.data.ai.AiAnswerException
+import app.flowi.data.ai.AiProtocol
 import app.flowi.data.db.SettingKeys
+import app.flowi.domain.smart.LocalEntryParser
+import app.flowi.domain.smart.ReadResult
+import app.flowi.ui.smart.ReviewRow
+import app.flowi.ui.smart.rowsOverBudget
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -105,7 +112,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     val data: StateFlow<BudgetData> = repo.observe().stateIn(viewModelScope, SharingStarted.Eagerly, BudgetData())
 
-    private val settings = c.settings.observe().stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
+    val settings: StateFlow<AppSettings> = c.settings.observe().stateIn(viewModelScope, SharingStarted.Eagerly, AppSettings())
 
     private val period = MutableStateFlow(BudgetPeriod.ALL)
 
@@ -177,6 +184,58 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     private suspend fun afterEdit(x: EntryExtras?) {
         if (x != null) photos.release(x.photoPath)
         runCatching { c.cleanPhotos() }
+    }
+
+    // ── Entries read from text, speech or a receipt ──
+
+    /** The phone has an app that turns speech into text. */
+    fun canSpeak(): Boolean = c.speechAvailable()
+
+    suspend fun hasAiKey(): Boolean = c.settings.apiKey().isNotBlank()
+
+    private fun consentName(receipt: Boolean) = settings.value.aiProvider + if (receipt) ":receipt" else ":text"
+    private suspend fun consents(): Set<String> = c.settings.get(SettingKeys.AI_ENTRY_CONSENT).orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
+
+    /** The user already agreed to send this kind of entry to the chosen provider. */
+    suspend fun aiEntryAllowed(receipt: Boolean): Boolean = consentName(receipt) in consents()
+    fun allowAiEntry(receipt: Boolean) = viewModelScope.launch {
+        c.settings.put(SettingKeys.AI_ENTRY_CONSENT, (consents() + consentName(receipt)).joinToString(","))
+    }
+
+    suspend fun readTextOffline(text: String): ReadResult =
+        LocalEntryParser.parse(text, data.value, LocalDate.now(c.clock), repo.lastUsedAccount())
+
+    suspend fun readText(text: String): Result<ReadResult> = readWithAi(text, null)
+
+    suspend fun readReceipt(photo: String): Result<ReadResult> {
+        val image = photos.jpegBase64(photo) ?: return Result.failure(AiAnswerException("no picture"))
+        return readWithAi(null, image)
+    }
+
+    private suspend fun readWithAi(text: String?, image: String?): Result<ReadResult> {
+        val d = data.value
+        val today = LocalDate.now(c.clock)
+        val s = settings.value
+        return Ai.ask(s.aiProvider, c.settings.apiKey().trim(), AiProtocol.entryPrompt(d, s.currency, today, text), image, AiProtocol.entrySchema())
+            .mapCatching { AiProtocol.readEntries(it, d, today, repo.lastUsedAccount()) }
+    }
+
+    /** Rows of the review list that their category cannot pay for. */
+    fun overBudget(rows: List<ReviewRow>): Set<Int> {
+        val left = summary(BudgetPeriod.ALL)
+        return rowsOverBudget(rows, data.value, { left.remaining(it) }) { r, m -> toMain(m, r.draft.accountId, r.draft.date) }
+    }
+
+    /** Saves the checked entries, all or none, and offers to undo. */
+    fun addReviewed(entries: List<EntryDraft>, receipt: Boolean, photo: String, onResult: (Boolean) -> Unit) = viewModelScope.launch {
+        val ids = repo.addAll(entries, receipt, photo)
+        onResult(ids != null)
+        if (ids != null) { photos.release(photo); _undo.emit(UndoAction.AddedAll(ids)); notifyChange() }
+    }
+
+    /** A picture that is not needed any more; it stays when an entry has it. */
+    fun dropPhoto(name: String) {
+        if (name.isNotEmpty()) viewModelScope.launch { photos.release(name); runCatching { c.cleanPhotos() } }
     }
 
     // ── Favourites ──
@@ -388,6 +447,7 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
             is UndoAction.AccountRemoved -> c.accounts.undoDelete(action.deletion)
             is UndoAction.TransferRemoved -> c.transfers.restore(action.transfer)
             is UndoAction.Added -> repo.deleteTxn(action.txnId) != null
+            is UndoAction.AddedAll -> repo.deleteTxns(action.txnIds).also { runCatching { c.cleanPhotos() } }
             is UndoAction.FavouriteRemoved -> c.favourites.restore(action.removal)
             is UndoAction.FilterRemoved -> c.savedFilters.restore(action.row)
             is UndoAction.TagRemoved -> c.tags.restore(action.removal)
@@ -427,6 +487,11 @@ sealed interface UndoAction {
     /** A one-tap favourite was added. */
     data class Added(val txnId: Long) : UndoAction {
         override val messageKey get() = "added_entry"
+    }
+
+    /** Entries read from text or a receipt were added. */
+    data class AddedAll(val txnIds: List<Long>) : UndoAction {
+        override val messageKey get() = "added_entries"
     }
 
     data class FavouriteRemoved(val removal: TemplateRemoval) : UndoAction {

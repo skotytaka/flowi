@@ -67,6 +67,10 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val photos = app.flowi.data.photo.PhotoStore(appContext)
     val places = app.flowi.data.place.PlaceFinder(appContext)
 
+    /** There is an app that turns speech into text (Flowi opens it; it needs no microphone permission itself). */
+    fun speechAvailable(): Boolean =
+        Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(appContext.packageManager) != null
+
     /** Removes photos no entry uses any more. */
     suspend fun cleanPhotos(minAgeMs: Long = 0): Int = photos.cleanup(minAgeMs) { database.txnDao().photoNames().toSet() }
 

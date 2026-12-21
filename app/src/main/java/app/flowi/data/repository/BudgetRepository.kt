@@ -21,7 +21,9 @@ import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.Category
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
+import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.EntryExtras
+import app.flowi.domain.model.extras
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.TxnType
@@ -206,6 +208,27 @@ class BudgetRepository(
     }
 
     /**
+     * Saves checked entries together: all of them or none (null). With
+     * [oneReceipt], expenses of the same day and account are marked as parts
+     * of one purchase; the first entry gets the photo.
+     */
+    suspend fun addAll(entries: List<EntryDraft>, oneReceipt: Boolean, photoPath: String = ""): List<Long>? {
+        if (entries.isEmpty() || entries.any { it.amount?.isPositive != true || (it.type == TxnType.EXPENSE && it.categoryId == null) }) return null
+        val groups = if (!oneReceipt) emptyMap() else entries.filter { it.type == TxnType.EXPENSE }.groupBy { it.accountId to dateOrToday(it.date) }
+            .filterValues { it.size > 1 }.keys.withIndex().associate { (i, k) -> k to "s${clock.millis() + i}" }
+        return runCatching {
+            db.withTransaction {
+                entries.mapIndexed { i, e ->
+                    val x = e.extras.copy(photoPath = if (i == 0) photoPath else "")
+                    val id = if (e.type == TxnType.INCOME) addIncome(e.text, e.amount!!, e.date, e.accountId, x)
+                    else addSplitExpense(listOf(e.categoryId!! to e.amount!!), e.text.trim(), e.date, groups[e.accountId to dateOrToday(e.date)] ?: "", e.accountId, x)?.firstOrNull()
+                    id ?: error("entry ${i + 1} could not be saved")
+                }
+            }
+        }.getOrElse { if (it is kotlinx.coroutines.CancellationException) throw it else null }
+    }
+
+    /**
      * A blank or unreadable date keeps the old one, [extras] = null keeps note,
      * tags, place and photo. Ignored when the amount is not positive.
      */
@@ -252,6 +275,13 @@ class BudgetRepository(
     }
 
     /** Deletes one entry and returns it exactly as it was (for undo), or null if it did not exist. */
+    /** Removes [ids] together. False when one of them is already gone (nothing is removed then). */
+    suspend fun deleteTxns(ids: List<Long>): Boolean = db.withTransaction {
+        if (ids.any { txns.byId(it) == null }) return@withTransaction false
+        ids.forEach { txns.deleteById(it) }
+        true
+    }
+
     suspend fun deleteTxn(id: Long): Txn? = db.withTransaction {
         val old = txns.byId(id) ?: return@withTransaction null
         val tags = tagDao.tagsOf(id).sorted()

@@ -469,6 +469,8 @@ object SettingKeys {
     const val ROLLOVER_RESET_DAY = "rollover_reset_day"
     /** "1" after the note about approximate location was shown once. */
     const val PLACE_NOTE_SEEN = "place_note_seen"
+    /** Where the user agreed to send entries for reading: "provider:text", "provider:receipt", comma separated. */
+    const val AI_ENTRY_CONSENT = "ai_entry_consent"
     /** "1": automatic backups are full ones with photos. */
     const val AUTO_BACKUP_PHOTOS = "auto_backup_photos"
     /** JSON of what was already shown (see NotificationState). */

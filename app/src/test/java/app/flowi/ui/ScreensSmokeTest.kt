@@ -41,7 +41,12 @@ import app.flowi.domain.model.AppSettings
 import app.flowi.domain.model.CategoryKind
 import app.flowi.domain.model.CategoryMode
 import app.flowi.domain.model.EntryExtras
+import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.Money
+import app.flowi.ui.smart.ConsentText
+import app.flowi.ui.smart.ReviewList
+import app.flowi.ui.smart.ReviewRow
+import app.flowi.ui.smart.SmartInput
 import app.flowi.domain.model.QuickTemplate
 import app.flowi.domain.model.TxnType
 import app.flowi.data.repository.DebtInput
@@ -116,6 +121,28 @@ class ScreensSmokeTest {
         }
     }
 
+    /** The insides of "type or say it" and the review of what was read. */
+    private var smartOnly by mutableStateOf(false)
+
+    @Composable private fun SmartParts(th: AppThemeData, tr: Map<String, String>) {
+        val vm: BudgetViewModel = viewModel(factory = flowiViewModelFactory { BudgetViewModel(it) })
+        val data by vm.data.collectAsState()
+        val lang = settings.language
+        var text by remember { mutableStateOf("") }
+        val food = data.categories.firstOrNull { it.name == "Food" } ?: return
+        var rows by remember {
+            mutableStateOf(listOf(
+                ReviewRow(0, EntryDraft(TxnType.EXPENSE, Money(12_50), food.id, null, "Lidl", "2026-12-20"), "12.5", null),
+                ReviewRow(1, EntryDraft(TxnType.EXPENSE, Money(4_00), null, null, "Lidl", "2026-12-20"), "4", "USD"),
+            ))
+        }
+        Column(Modifier.fillMaxSize().background(th.cardBg).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            SmartInput(text, true, lang, th, tr) { text = it }
+            ConsentText(true, "Google Gemini", th, tr)
+            ReviewList(rows, Money(20_00), tr["ai_err_net"], vm, data, lang, th, tr, attach = true, onAttach = {}) { rows = it }
+        }
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         val b = rule.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
@@ -155,7 +182,7 @@ class ScreensSmokeTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FlowiThemed(settings) { th, tr ->
-                    if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
+                    if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
                 }
             }
         }
@@ -192,6 +219,13 @@ class ScreensSmokeTest {
             rule.onAllNodes(hasText(s("debt_remind"))).onLast().performScrollTo()
             shot("plan_end_$lang")
             planOnly = false
+            smartOnly = true
+            shot("smart_$lang")
+            rule.onAllNodes(hasText(s("smart_need_category"))).onLast().performScrollTo()
+            shot("smart_review_$lang")
+            rule.onAllNodes(hasText(s("smart_attach"))).onLast().performScrollTo()
+            shot("smart_end_$lang")
+            smartOnly = false
         }
     }
 }

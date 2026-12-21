@@ -99,6 +99,7 @@ import app.flowi.ui.accounts.TransferDialog
 import androidx.compose.runtime.collectAsState
 import app.flowi.ui.accounts.flowArrow
 import app.flowi.ui.strings.kT
+import app.flowi.ui.smart.SmartEntryDialog
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.flowiLogoRes
@@ -184,6 +185,8 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     var quickExpense by remember { mutableStateOf(false) }
     var quickSplit   by remember { mutableStateOf(false) }   // v0.9.3
     var quickTransfer by remember { mutableStateOf(false) }
+    var smartText    by remember { mutableStateOf(false) }
+    var smartReceipt by remember { mutableStateOf(false) }
     val budgetData by budgetVm.data.collectAsState()
     val sym = Currencies.symbol(settings.currency)
 
@@ -285,6 +288,32 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     horizontalAlignment = Alignment.End,
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    AnimatedVisibility(
+                        visible = fabOpen,
+                        enter   = fadeIn(tween(110)) + slideInVertically(tween(110)) { it / 3 },
+                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
+                    ) {
+                        ExtendedFloatingActionButton(
+                            text           = { Text(t(tr,"smart_receipt"), fontSize = 13.sp) },
+                            icon           = { Text("🧾") },
+                            onClick        = { fabOpen = false; smartReceipt = true },
+                            containerColor = th.cardBg,
+                            contentColor   = th.fg
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = fabOpen,
+                        enter   = fadeIn(tween(115)) + slideInVertically(tween(115)) { it / 3 },
+                        exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
+                    ) {
+                        ExtendedFloatingActionButton(
+                            text           = { Text(t(tr,"smart_title"), fontSize = 13.sp) },
+                            icon           = { Text("✎") },
+                            onClick        = { fabOpen = false; smartText = true },
+                            containerColor = th.cardBg,
+                            contentColor   = th.fg
+                        )
+                    }
                     // Transfers need two accounts
                     AnimatedVisibility(
                         visible = fabOpen && budgetData.activeAccounts.size > 1,
@@ -376,6 +405,8 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     if (quickIncome)  IncomeDialog(budgetVm, lang, tr, th) { quickIncome = false }
     if (quickExpense) SpendDialog(null, budgetVm, lang, tr, th, sym) { quickExpense = false }
     if (quickSplit)   SplitExpenseDialog(budgetVm, lang, tr, th, sym) { quickSplit = false }
+    if (smartText)    SmartEntryDialog(false, budgetVm, lang, tr, th) { smartText = false }
+    if (smartReceipt) SmartEntryDialog(true, budgetVm, lang, tr, th) { smartReceipt = false }
     if (quickTransfer) TransferDialog(null, budgetVm, lang, th, tr) { quickTransfer = false }
 }
 
