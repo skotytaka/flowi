@@ -59,6 +59,7 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val rates = RateRepository(database, clock = clock)
     val transfers = TransferRepository(database, clock)
     val recurring = RecurringRepository(database, clock)
+    val onboarding = app.flowi.data.repository.OnboardingRepository(database, settings, budget, accounts)
     val savedFilters = app.flowi.data.repository.SavedFilterRepository(database)
     val favourites = app.flowi.data.repository.TemplateRepository(database)
     val tags = app.flowi.data.repository.TagRepository(database)

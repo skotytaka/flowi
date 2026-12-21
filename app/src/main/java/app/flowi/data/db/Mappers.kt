@@ -143,4 +143,5 @@ fun Map<String, String>.toAppSettings() = AppSettings(
     monthResetDay = (this[SettingKeys.MONTH_RESET_DAY]?.toIntOrNull() ?: 1).coerceIn(1, 31),
     aiProvider = this[SettingKeys.AI_PROVIDER] ?: "gemini",
     hideAmounts = this[SettingKeys.HIDE_AMOUNTS] == "1",
+    homeLayout = app.flowi.domain.model.HomeLayout.read(this[SettingKeys.HOME_LAYOUT]),
 )

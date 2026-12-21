@@ -45,6 +45,7 @@ object OpenTarget {
     const val EXTRA = "flowi_open"
     const val HOME = "home"
     const val RECURRING = "recurring"
+    const val SETTINGS = "settings"
 
     /** Set from the tapped notification; the app screen reads it once it is shown (after unlocking). */
     val request = kotlinx.coroutines.flow.MutableStateFlow<String?>(null)

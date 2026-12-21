@@ -177,7 +177,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     LaunchedEffect(openRequest) {
         when (openRequest) {
             app.flowi.data.notify.OpenTarget.HOME -> tab = 0
-            app.flowi.data.notify.OpenTarget.RECURRING -> tab = 3
+            app.flowi.data.notify.OpenTarget.RECURRING, app.flowi.data.notify.OpenTarget.SETTINGS -> tab = 3
         }
         app.flowi.data.notify.OpenTarget.request.value = null
     }

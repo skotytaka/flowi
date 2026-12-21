@@ -476,6 +476,11 @@ object SettingKeys {
     /** JSON of what was already shown (see NotificationState). */
     const val NOTIFY_STATE = "notify_state"
 
+    /** Order and visibility of the Home screen's parts (see HomeLayout). */
+    const val HOME_LAYOUT = "home_layout"
+    /** "1" once the first-start pages were shown, or were not needed. */
+    const val ONBOARDING_DONE = "onboarding_done"
+
     /** Settings that belong to the user's data and travel in backups. */
-    val DATA_KEYS = listOf(LANGUAGE, THEME, CURRENCY, MONTH_RESET_DAY, AI_PROVIDER)
+    val DATA_KEYS = listOf(LANGUAGE, THEME, CURRENCY, MONTH_RESET_DAY, AI_PROVIDER, HOME_LAYOUT)
 }

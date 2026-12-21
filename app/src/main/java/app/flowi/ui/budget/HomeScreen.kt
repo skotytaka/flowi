@@ -58,6 +58,7 @@ import app.flowi.ui.components.animateMoney
 import app.flowi.ui.components.kCatKeyPrefix
 import app.flowi.ui.dialogs.CategoryDialog
 import app.flowi.ui.dialogs.ConfirmDialog
+import app.flowi.domain.model.HomeBlock
 import app.flowi.domain.model.Money
 import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
@@ -79,6 +80,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     val plan by vm.plan.collectAsState()
     val summary = ui.summary ?: return
     val period  = ui.period
+    val layout  = vm.settings.collectAsState().value.homeLayout
     var showIncome     by remember { mutableStateOf(false) }
     var showCategory   by remember { mutableStateOf(false) }
     var spendTarget    by remember { mutableStateOf<Long?>(null) }
@@ -152,199 +154,219 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             ) { vm.setPeriod(BudgetPeriod.of(it)) }
         }
 
-        // Gradient balance header with an animated counter. animateMoney lives
-        // inside this item, so the count-up animation recomposes only this card.
-        item(key = "balance") {
-            val shownTotal = animateMoney(ui.total.amount)
-            Column(
-                Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(24.dp))
-                    .background(Brush.linearGradient(listOf(th.accent, th.accent.copy(alpha = 0.72f))))
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        t(tr,"total_money"),
-                        color = th.bg.copy(alpha = 0.75f),
-                        fontSize = 12.sp, fontWeight = FontWeight.Medium,
-                        modifier = Modifier.weight(1f)
-                    )
-                    val hidden = LocalHideAmounts.current
-                    HideAmountsButton(hidden, th.bg.copy(alpha = 0.85f), t(tr, if (hidden) "show_amounts" else "hide_amounts")) {
-                        vm.setHideAmounts(!hidden)
+        fun balance() {
+            // Gradient balance header with an animated counter. animateMoney lives
+            // inside this item, so the count-up animation recomposes only this card.
+            item(key = "balance") {
+                val shownTotal = animateMoney(ui.total.amount)
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(Brush.linearGradient(listOf(th.accent, th.accent.copy(alpha = 0.72f))))
+                        .padding(20.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            t(tr,"total_money"),
+                            color = th.bg.copy(alpha = 0.75f),
+                            fontSize = 12.sp, fontWeight = FontWeight.Medium,
+                            modifier = Modifier.weight(1f)
+                        )
+                        val hidden = LocalHideAmounts.current
+                        HideAmountsButton(hidden, th.bg.copy(alpha = 0.85f), t(tr, if (hidden) "show_amounts" else "hide_amounts")) {
+                            vm.setHideAmounts(!hidden)
+                        }
                     }
-                }
-                Text(
-                    (if (ui.total.isApproximate) "≈ " else "") + shownTotal.shown(sym),
-                    color = th.bg, fontSize = 30.sp,
-                    fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp
-                )
-                ui.total.oldestRateDate?.let { d ->
-                    Text(t(tr, "total_rates_note").replace("{date}", formatRateDate(d, lang)),
-                        color = th.bg.copy(alpha = 0.75f), fontSize = 11.sp)
-                }
-                if (!ui.total.isComplete) {
                     Text(
-                        t(tr, "total_incomplete").replace("{accounts}",
-                            ui.total.missing.joinToString(", ") { "${it.name} (${it.currency})" }),
-                        color = th.bg, fontSize = 11.sp, fontWeight = FontWeight.Medium
+                        (if (ui.total.isApproximate) "≈ " else "") + shownTotal.shown(sym),
+                        color = th.bg, fontSize = 30.sp,
+                        fontWeight = FontWeight.ExtraBold, letterSpacing = (-0.5).sp
                     )
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    StatMini("↑ ${pIncSum.shown(sym)}", t(tr,"income_lbl"), th.bg, Modifier.weight(1f))
-                    StatMini("↓ ${pExpSum.shown(sym)}", t(tr,"expenses_lbl"), th.bg, Modifier.weight(1f))
-                    StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg, Modifier.weight(1f))
-                }
-            }
-        }
-
-        if (ui.unconverted.isNotEmpty()) {
-            item(key = "unconverted") {
-                val currencies = ui.unconverted.mapNotNull { ui.data.account(it.accountId)?.currency }.distinct().joinToString(", ")
-                Text(
-                    plural(tr, "entries_unconverted", ui.unconverted.size).replace("{currencies}", currencies),
-                    color = kBad, fontSize = 12.sp, lineHeight = 16.sp,
-                    modifier = Modifier.padding(horizontal = 4.dp)
-                )
-            }
-        }
-
-        if (hasInbox) item(key = "inbox") { InboxCard(vm, lang, th, tr, sym) }
-
-        item(key = "plan") { PlanCard(vm, lang, th, tr, sym) }
-
-        item(key = "accounts") {
-            AccountsBlock(
-                data = ui.data, converter = ui.converter, th = th, tr = tr, language = lang,
-                onAdd = { addAccount = true }, onManage = { manageAccounts = true },
-                onConvert = { showConverter = true },
-                onToggleGroup = { g -> vm.setGroupCollapsed(g.id, !g.collapsed) },
-                onEdit = { accountDialog = it },
-            )
-        }
-
-        item(key = "favourites") { FavouritesRow(vm, lang, th, tr, sym) }
-
-        item(key = "actions") {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(
-                    onClick   = { showIncome = true },
-                    modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
-                    colors    = ButtonDefaults.buttonColors(containerColor = th.cardBg, contentColor = th.fg),
-                    shape     = RoundedCornerShape(14.dp),
-                    elevation = ButtonDefaults.buttonElevation(0.dp)
-                ) {
-                    Icon(Icons.Default.Add, null, Modifier.size(16.dp), tint = kGood)
-                    Spacer(Modifier.width(6.dp))
-                    Text(t(tr,"add_income"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-                Button(
-                    onClick   = { showCategory = true },
-                    modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
-                    colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
-                    shape     = RoundedCornerShape(14.dp),
-                    elevation = ButtonDefaults.buttonElevation(0.dp)
-                ) {
-                    Icon(Icons.Default.Add, null, Modifier.size(16.dp), tint = th.bg)
-                    Spacer(Modifier.width(6.dp))
-                    Text(t(tr,"add_category"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                }
-            }
-        }
-
-        items(order.toList(), key = { kCatKeyPrefix + it }) { id ->
-            val line = lines[id] ?: return@items
-            val cat  = line.category
-            val modeStrRaw = when (cat.mode) {
-                CategoryMode.PERCENTAGE -> "${Percent.formatWhole(cat.valueBps)}%"
-                CategoryMode.MONTHLY    -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_month")}"
-                CategoryMode.ANNUAL     -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_year")}"
-                else                    -> ""
-            }
-            // v0.9.2: savings/fund categories get a small money-bag marker
-            val modeStr    = if (cat.kind == CategoryKind.SAVING) "💰 $modeStrRaw" else modeStrRaw
-            val itemKey    = kCatKeyPrefix + id
-            val isDragging = dragState.draggingKey == itemKey
-
-            SwipeRevealBox(
-                isOpen  = openSwipeKey == id,
-                enabled = true,
-                onOpen  = { openSwipeKey = id },
-                onClose = { if (openSwipeKey == id) openSwipeKey = null },
-                actions = {
-                    SwipeActionButton(
-                        icon = Icons.Default.Edit, label = t(tr,"edit"),
-                        bg = th.accent, fg = th.bg
-                    ) { openSwipeKey = null; editCategory = cat }
-                    Spacer(Modifier.width(8.dp))
-                    SwipeActionButton(
-                        icon = Icons.Default.Delete, label = t(tr,"delete"),
-                        bg = kBad, fg = Color.White
-                    ) { openSwipeKey = null; deleteCategory = cat }
-                },
-                modifier = Modifier
-                    .then(
-                        if (isDragging)
-                            Modifier.zIndex(1f).graphicsLayer {
-                                translationY = dragState.draggingOffset
-                                scaleX = 1.02f
-                                scaleY = 1.02f
-                            }
-                        else
-                            Modifier.zIndex(0f).animateItem()
-                    )
-                    .pointerInput(id) {
-                        detectDragGesturesAfterLongPress(
-                            onDragStart = {
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                openSwipeKey = null
-                                dragging = true
-                                dragState.onDragStart(kCatKeyPrefix + id)
-                            },
-                            onDragEnd    = { endDrag() },
-                            onDragCancel = { endDrag() },
-                            onDrag       = { change, amount ->
-                                change.consume()
-                                dragState.onDrag(amount.y)
-                            }
+                    ui.total.oldestRateDate?.let { d ->
+                        Text(t(tr, "total_rates_note").replace("{date}", formatRateDate(d, lang)),
+                            color = th.bg.copy(alpha = 0.75f), fontSize = 11.sp)
+                    }
+                    if (!ui.total.isComplete) {
+                        Text(
+                            t(tr, "total_incomplete").replace("{accounts}",
+                                ui.total.missing.joinToString(", ") { "${it.name} (${it.currency})" }),
+                            color = th.bg, fontSize = 11.sp, fontWeight = FontWeight.Medium
                         )
                     }
-            ) {
-                CategoryCard(
-                    name       = cat.name,
-                    modeStr    = modeStr,
-                    alloc      = line.allocated,
-                    spent      = line.spent,
-                    sym        = sym,
-                    th         = th,
-                    tr         = tr,
-                    onSpend    = { spendTarget = id },
-                    isDragging = isDragging,
-                    children   = ui.data.children(id).map { ch -> Triple(ch.id, ch.name, summary.spentByCategory[ch.id] ?: Money.ZERO) },
-                    onSpendChild = { spendTarget = it },
-                    carried    = line.carried,
-                    goal       = plan?.goals?.get(id)?.let { g -> { GoalLine(g, lang, th, tr, sym) } },
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        StatMini("↑ ${pIncSum.shown(sym)}", t(tr,"income_lbl"), th.bg, Modifier.weight(1f))
+                        StatMini("↓ ${pExpSum.shown(sym)}", t(tr,"expenses_lbl"), th.bg, Modifier.weight(1f))
+                        StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg, Modifier.weight(1f))
+                    }
+                }
+            }
+        }
+
+        fun alerts() {
+            if (ui.unconverted.isNotEmpty()) {
+                item(key = "unconverted") {
+                    val currencies = ui.unconverted.mapNotNull { ui.data.account(it.accountId)?.currency }.distinct().joinToString(", ")
+                    Text(
+                        plural(tr, "entries_unconverted", ui.unconverted.size).replace("{currencies}", currencies),
+                        color = kBad, fontSize = 12.sp, lineHeight = 16.sp,
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    )
+                }
+            }
+
+            if (hasInbox) item(key = "inbox") { InboxCard(vm, lang, th, tr, sym) }
+        }
+
+        fun accounts() {
+            item(key = "accounts") {
+                AccountsBlock(
+                    data = ui.data, converter = ui.converter, th = th, tr = tr, language = lang,
+                    onAdd = { addAccount = true }, onManage = { manageAccounts = true },
+                    onConvert = { showConverter = true },
+                    onToggleGroup = { g -> vm.setGroupCollapsed(g.id, !g.collapsed) },
+                    onEdit = { accountDialog = it },
                 )
             }
         }
 
-        if (unalloc != null && unalloc.allocated.isPositive) {
-            item(key = "__unallocated__") {
-                CategoryCard(
-                    name     = t(tr,"unallocated"),
-                    modeStr  = "~",
-                    alloc    = unalloc.allocated,
-                    spent    = unalloc.spent,
-                    sym      = sym,
-                    th       = th,
-                    tr       = tr,
-                    onSpend  = { spendTarget = unalloc.category.id },
-                    modifier = Modifier.animateItem()
-                )
+        fun buttons() {
+            item(key = "actions") {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Button(
+                        onClick   = { showIncome = true },
+                        modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
+                        colors    = ButtonDefaults.buttonColors(containerColor = th.cardBg, contentColor = th.fg),
+                        shape     = RoundedCornerShape(14.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp)
+                    ) {
+                        Icon(Icons.Default.Add, null, Modifier.size(16.dp), tint = kGood)
+                        Spacer(Modifier.width(6.dp))
+                        Text(t(tr,"add_income"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                    Button(
+                        onClick   = { showCategory = true },
+                        modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
+                        colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
+                        shape     = RoundedCornerShape(14.dp),
+                        elevation = ButtonDefaults.buttonElevation(0.dp)
+                    ) {
+                        Icon(Icons.Default.Add, null, Modifier.size(16.dp), tint = th.bg)
+                        Spacer(Modifier.width(6.dp))
+                        Text(t(tr,"add_category"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    }
+                }
             }
         }
+
+        fun categories() {
+            items(order.toList(), key = { kCatKeyPrefix + it }) { id ->
+                val line = lines[id] ?: return@items
+                val cat  = line.category
+                val modeStrRaw = when (cat.mode) {
+                    CategoryMode.PERCENTAGE -> "${Percent.formatWhole(cat.valueBps)}%"
+                    CategoryMode.MONTHLY    -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_month")}"
+                    CategoryMode.ANNUAL     -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_year")}"
+                    else                    -> ""
+                }
+                // v0.9.2: savings/fund categories get a small money-bag marker
+                val modeStr    = if (cat.kind == CategoryKind.SAVING) "💰 $modeStrRaw" else modeStrRaw
+                val itemKey    = kCatKeyPrefix + id
+                val isDragging = dragState.draggingKey == itemKey
+
+                SwipeRevealBox(
+                    isOpen  = openSwipeKey == id,
+                    enabled = true,
+                    onOpen  = { openSwipeKey = id },
+                    onClose = { if (openSwipeKey == id) openSwipeKey = null },
+                    actions = {
+                        SwipeActionButton(
+                            icon = Icons.Default.Edit, label = t(tr,"edit"),
+                            bg = th.accent, fg = th.bg
+                        ) { openSwipeKey = null; editCategory = cat }
+                        Spacer(Modifier.width(8.dp))
+                        SwipeActionButton(
+                            icon = Icons.Default.Delete, label = t(tr,"delete"),
+                            bg = kBad, fg = Color.White
+                        ) { openSwipeKey = null; deleteCategory = cat }
+                    },
+                    modifier = Modifier
+                        .then(
+                            if (isDragging)
+                                Modifier.zIndex(1f).graphicsLayer {
+                                    translationY = dragState.draggingOffset
+                                    scaleX = 1.02f
+                                    scaleY = 1.02f
+                                }
+                            else
+                                Modifier.zIndex(0f).animateItem()
+                        )
+                        .pointerInput(id) {
+                            detectDragGesturesAfterLongPress(
+                                onDragStart = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    openSwipeKey = null
+                                    dragging = true
+                                    dragState.onDragStart(kCatKeyPrefix + id)
+                                },
+                                onDragEnd    = { endDrag() },
+                                onDragCancel = { endDrag() },
+                                onDrag       = { change, amount ->
+                                    change.consume()
+                                    dragState.onDrag(amount.y)
+                                }
+                            )
+                        }
+                ) {
+                    CategoryCard(
+                        name       = cat.name,
+                        modeStr    = modeStr,
+                        alloc      = line.allocated,
+                        spent      = line.spent,
+                        sym        = sym,
+                        th         = th,
+                        tr         = tr,
+                        onSpend    = { spendTarget = id },
+                        isDragging = isDragging,
+                        children   = ui.data.children(id).map { ch -> Triple(ch.id, ch.name, summary.spentByCategory[ch.id] ?: Money.ZERO) },
+                        onSpendChild = { spendTarget = it },
+                        carried    = line.carried,
+                        goal       = plan?.goals?.get(id)?.let { g -> { GoalLine(g, lang, th, tr, sym) } },
+                    )
+                }
+            }
+
+            if (unalloc != null && unalloc.allocated.isPositive) {
+                item(key = "__unallocated__") {
+                    CategoryCard(
+                        name     = t(tr,"unallocated"),
+                        modeStr  = "~",
+                        alloc    = unalloc.allocated,
+                        spent    = unalloc.spent,
+                        sym      = sym,
+                        th       = th,
+                        tr       = tr,
+                        onSpend  = { spendTarget = unalloc.category.id },
+                        modifier = Modifier.animateItem()
+                    )
+                }
+            }
+        }
+
+        // the user's order (Settings → Home screen); what needs attention follows the first part
+        layout.visible.forEachIndexed { i, block ->
+            when (block) {
+                HomeBlock.BALANCE    -> balance()
+                HomeBlock.PLAN       -> item(key = "plan") { PlanCard(vm, lang, th, tr, sym) }
+                HomeBlock.ACCOUNTS   -> accounts()
+                HomeBlock.FAVOURITES -> item(key = "favourites") { FavouritesRow(vm, lang, th, tr, sym) }
+                HomeBlock.BUTTONS    -> buttons()
+                HomeBlock.CATEGORIES -> categories()
+            }
+            if (i == 0) alerts()
+        }
+        if (layout.visible.isEmpty()) alerts()
     }
 
     // ── Dialogs ──

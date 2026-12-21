@@ -43,7 +43,9 @@ import app.flowi.ui.FlowiThemed
 import app.flowi.ui.MainViewModel
 import app.flowi.ui.MigrationFailedScreen
 import app.flowi.ui.dialogs.MigrationReportDialog
+import app.flowi.data.db.DefaultAccount
 import app.flowi.ui.lock.LocalLockManager
+import app.flowi.ui.onboarding.Onboarding
 import app.flowi.ui.lock.applyHideInRecents
 import app.flowi.ui.lock.LockScreen
 import app.flowi.ui.lock.rememberLockAwareLauncher
@@ -73,6 +75,7 @@ class MainActivity : FragmentActivity() {
             val boot     by main.boot.collectAsStateWithLifecycle()
             val settings by main.settings.collectAsStateWithLifecycle()
             val report   by main.report.collectAsStateWithLifecycle()
+            val onboarding by main.onboarding.collectAsStateWithLifecycle()
             val locked   by lock.locked.collectAsStateWithLifecycle()
             var forgot   by remember { mutableStateOf(false) }
             var resetting by remember { mutableStateOf(false) }
@@ -156,6 +159,8 @@ class MainActivity : FragmentActivity() {
                             if (locked) {
                                 // the app's screens are not composed while locked
                                 Locked(s.theme, th, tr)
+                            } else if (onboarding) {
+                                Onboarding(s, DefaultAccount.name(s.language), th, tr, main::setLanguage, main::setTheme, main::finishOnboarding)
                             } else {
                                 FlowiApp(s, th, tr)
                                 report?.let { r ->

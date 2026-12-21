@@ -141,6 +141,8 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
         }
 
+        item(key = "homeLayout") { HomeLayoutSection(st.homeLayout, th, tr) { vm.setHomeLayout(it) } }
+
         item(key = "currency") {
             AccordionSection(
                 title    = t(tr, "main_currency"),

@@ -12,6 +12,7 @@ import app.flowi.data.backup.AutoBackupWorker
 import app.flowi.data.db.SettingKeys
 import app.flowi.data.legacy.MigrationReport
 import app.flowi.data.repository.BackupRepository
+import app.flowi.data.repository.FirstSteps
 import app.flowi.domain.model.AppSettings
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,6 +45,22 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
     private val _report = MutableStateFlow<MigrationReport?>(null)
     val report: StateFlow<MigrationReport?> = _report.asStateFlow()
 
+    /** The first-start pages are shown (fresh install only). */
+    private val _onboarding = MutableStateFlow(false)
+    val onboarding: StateFlow<Boolean> = _onboarding.asStateFlow()
+
+    fun setLanguage(code: String) { viewModelScope.launch { c.settings.setLanguage(code) } }
+    fun setTheme(key: String) { viewModelScope.launch { c.settings.setTheme(key) } }
+
+    fun finishOnboarding(steps: FirstSteps?, importBackup: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            runCatching { if (steps == null) c.onboarding.markDone() else c.onboarding.apply(steps) }
+                .onFailure { Log.e("Flowi", "First steps were not saved", it) }
+            if (importBackup) app.flowi.data.notify.OpenTarget.request.value = app.flowi.data.notify.OpenTarget.SETTINGS
+            _onboarding.value = false
+        }
+    }
+
     init { start() }
 
     fun start() {
@@ -56,6 +73,10 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
                 _boot.value = Boot.MigrationFailed(error.message ?: error.javaClass.simpleName)
                 return@launch
             }
+            // before the first account gets its name
+            val first = c.onboarding.isNeeded()
+            if (first) c.onboarding.suggestLanguage(java.util.Locale.getDefault().language, app.flowi.ui.strings.kLanguageNames.keys)
+            _onboarding.value = first
             c.budget.ensureUnallocated()
             c.budget.ensureDefaultAccount()
             // 1.0.0-alpha01 kept the API key in plain text

@@ -62,6 +62,7 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setLanguage(code: String) = viewModelScope.launch { c.settings.setLanguage(code) }
     fun setTheme(key: String) = viewModelScope.launch { c.settings.setTheme(key) }
     fun setCurrency(code: String) = viewModelScope.launch { c.settings.setCurrency(code) }
+    fun setHomeLayout(l: app.flowi.domain.model.HomeLayout) = viewModelScope.launch { c.settings.put(SettingKeys.HOME_LAYOUT, l.save()) }
     fun setMonthResetDay(day: Int) = viewModelScope.launch { c.settings.setMonthResetDay(day) }
     fun setAiProvider(key: String) = viewModelScope.launch { c.settings.setAiProvider(key) }
     // Typing in the key field: the latest value is encrypted and saved after a

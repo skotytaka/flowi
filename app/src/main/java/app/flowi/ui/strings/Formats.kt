@@ -33,7 +33,7 @@ object Formats {
 
     /** "20 Dec 2026" for yyyy-MM-dd; anything else stays as it is. */
     fun date(iso: String, language: String): String = runCatching {
-        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale(language)).format(LocalDate.parse(iso))
+        DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale(language)).format(LocalDate.parse(iso)).replace(' ', '\u00A0')   // never breaks the line
     }.getOrDefault(iso)
 }
 

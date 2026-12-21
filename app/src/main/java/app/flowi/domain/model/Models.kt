@@ -101,6 +101,7 @@ data class AppSettings(
     val aiProvider: String = "gemini",
     /** Every amount is shown as •••• until turned off again. */
     val hideAmounts: Boolean = false,
+    val homeLayout: HomeLayout = HomeLayout(),
 )
 
 /** Where money is kept. Amounts are in [currency]. */

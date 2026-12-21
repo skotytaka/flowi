@@ -46,6 +46,12 @@ import app.flowi.domain.model.Money
 import app.flowi.domain.csv.CsvExportOptions
 import app.flowi.ui.csv.CsvExportFields
 import app.flowi.ui.csv.CsvImportContent
+import androidx.compose.foundation.layout.Box
+import app.flowi.domain.model.HomeBlock
+import app.flowi.domain.model.HomeLayout
+import app.flowi.ui.onboarding.ONBOARDING_PAGES
+import app.flowi.ui.onboarding.Onboarding
+import app.flowi.ui.settings.HomeLayoutEditor
 import app.flowi.ui.smart.ConsentText
 import app.flowi.ui.smart.ReviewList
 import app.flowi.ui.smart.ReviewRow
@@ -146,6 +152,16 @@ class ScreensSmokeTest {
         }
     }
 
+    /** The first-start pages and the Home layout editor. */
+    private var startOnly by mutableStateOf(false)
+
+    @Composable private fun StartParts(th: AppThemeData, tr: Map<String, String>) {
+        Column(Modifier.fillMaxSize().background(th.bg)) {
+            Box(Modifier.weight(2f)) { Onboarding(settings, "Main", th, tr, {}, {}) { _, _ -> } }
+            Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { HomeLayoutEditor(HomeLayout().show(HomeBlock.PLAN, false), th, tr) {} }
+        }
+    }
+
     /** The import screen and the choices of an export. */
     private var csvOnly by mutableStateOf(false)
 
@@ -201,7 +217,7 @@ class ScreensSmokeTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FlowiThemed(settings) { th, tr ->
-                    if (csvOnly) CsvParts(th, tr) else if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
+                    if (startOnly) StartParts(th, tr) else if (csvOnly) CsvParts(th, tr) else if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
                 }
             }
         }
@@ -258,6 +274,12 @@ class ScreensSmokeTest {
             rule.onAllNodes(hasText(s("csv_bad_date"), substring = true)).onLast().performScrollTo()
             shot("csv_preview_$lang")
             csvOnly = false
+            startOnly = true
+            repeat(ONBOARDING_PAGES) { page ->
+                shot("start${page}_$lang")
+                if (page < ONBOARDING_PAGES - 1) tap("next")
+            }
+            startOnly = false
         }
     }
 }
