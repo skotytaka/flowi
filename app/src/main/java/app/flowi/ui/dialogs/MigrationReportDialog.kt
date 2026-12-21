@@ -1,6 +1,7 @@
 package app.flowi.ui.dialogs
 
 import app.flowi.ui.components.AmountMasker
+import app.flowi.ui.components.LocalLanguage
 import app.flowi.ui.components.LocalHideAmounts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,6 +22,7 @@ import androidx.compose.ui.unit.LayoutDirection
 import app.flowi.data.legacy.LEGACY_UNALLOCATED
 import app.flowi.data.legacy.MigrationReport
 import app.flowi.domain.model.Money
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kGood
@@ -41,7 +43,8 @@ fun MigrationReportDialog(
     // "old → new", pointing the reading direction
     val arrow = if (LocalLayoutDirection.current == LayoutDirection.Rtl) "←" else "→"
     val hide = LocalHideAmounts.current
-    fun m(minor: Long) = AmountMasker.text(Money(minor), sym, hide)
+    val language = LocalLanguage.current
+    fun m(minor: Long) = AmountMasker.text(Money(minor), sym, hide, language)
     fun name(n: String) = if (n == LEGACY_UNALLOCATED) t(tr, "unallocated") else n
 
     AlertDialog(
@@ -53,10 +56,7 @@ fun MigrationReportDialog(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Text(
-                    t(tr, "report_counts")
-                        .replace("{incomes}", report.incomes.toString())
-                        .replace("{expenses}", report.expenses.toString())
-                        .replace("{categories}", report.categories.toString()),
+                    listOf(plural(tr, "count_incomes", report.incomes), plural(tr, "count_expenses", report.expenses), plural(tr, "count_categories", report.categories)).joinToString(" · "),
                     color = th.fg, fontSize = 14.sp
                 )
                 Text(
@@ -91,7 +91,7 @@ fun MigrationReportDialog(
                 }
                 if (report.roundedAmounts > 0) {
                     Text(
-                        t(tr, "report_rounded").replace("{n}", report.roundedAmounts.toString()),
+                        plural(tr, "report_rounded", report.roundedAmounts),
                         color = th.fg.copy(alpha = 0.8f), fontSize = 13.sp
                     )
                 }

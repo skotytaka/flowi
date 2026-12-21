@@ -96,9 +96,9 @@ object CsvImport {
     // General words for a column, not any bank's own format.
     private val dateWords = listOf("date", "datum", "dátum", "дата", "التاريخ", "تاريخ", "日期")
     private val amountWords = listOf("amount", "betrag", "suma", "čiastka", "сума", "المبلغ", "مبلغ", "金额")
-    private val debitWords = listOf("debit", "soll", "withdrawal", "витрат", "списан", "مدين", "支出")
-    private val creditWords = listOf("credit", "haben", "deposit", "зарахув", "надходж", "دائن", "收入")
-    private val descriptionWords = listOf("description", "beschreibung", "verwendungszweck", "popis", "опис", "призначення", "details", "text", "memo", "الوصف", "说明", "描述")
+    private val debitWords = listOf("debit", "výdaj", "výber", "odchádz", "soll", "withdrawal", "витрат", "списан", "مدين", "支出")
+    private val creditWords = listOf("credit", "vklad", "príjem", "prichádz", "haben", "deposit", "зарахув", "надходж", "دائن", "收入")
+    private val descriptionWords = listOf("description", "beschreibung", "verwendungszweck", "popis", "poznámka", "опис", "призначення", "details", "text", "memo", "الوصف", "说明", "描述")
     private val categoryWords = listOf("category", "kategorie", "kategória", "категорія", "الفئة", "类别")
     private val currencyWords = listOf("currency", "währung", "mena", "валюта", "العملة", "币种", "货币")
 

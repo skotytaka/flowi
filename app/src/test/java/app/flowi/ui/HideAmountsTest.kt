@@ -24,13 +24,13 @@ import java.time.Clock
 class HideAmountsTest {
 
     @Test fun `amounts are masked only when hidden`() {
-        assertEquals("1234.50 €", AmountMasker.text(Money(123_450), "€", hidden = false))
-        assertEquals("•••• €", AmountMasker.text(Money(123_450), "€", hidden = true))
-        assertEquals("-7.05 $", AmountMasker.text(Money(-705), "$", hidden = false))
-        assertEquals("•••• $", AmountMasker.text(Money(-705), "$", hidden = true))   // the sign is hidden too
-        assertEquals("500₴", AmountMasker.whole(Money(50_000), "₴", hidden = false))
-        assertEquals("••••₴", AmountMasker.whole(Money(50_000), "₴", hidden = true))
-        assertFalse(AmountMasker.text(Money(0), "zł", true).any { it.isDigit() })
+        assertEquals("1,234.50\u00A0€", AmountMasker.text(Money(123_450), "€", hidden = false, "en"))
+        assertEquals("••••\u00A0€", AmountMasker.text(Money(123_450), "€", hidden = true, "en"))
+        assertEquals("-7.05\u00A0$", AmountMasker.text(Money(-705), "$", hidden = false, "en"))
+        assertEquals("••••\u00A0$", AmountMasker.text(Money(-705), "$", hidden = true, "en"))   // the sign is hidden too
+        assertEquals("500₴", AmountMasker.whole(Money(50_000), "₴", hidden = false, "uk"))
+        assertEquals("••••₴", AmountMasker.whole(Money(50_000), "₴", hidden = true, "uk"))
+        assertFalse(AmountMasker.text(Money(0), "zł", true, "de").any { it.isDigit() })
     }
 
     @Test fun `the choice is kept, and stays on this phone (not in backups)`() = runBlocking {

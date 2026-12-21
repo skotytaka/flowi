@@ -38,6 +38,7 @@ import app.flowi.ui.components.SegmentedToggle
 import app.flowi.ui.dialogs.EditExpenseDialog
 import app.flowi.ui.dialogs.EditIncomeDialog
 import app.flowi.ui.entry.catPath
+import app.flowi.ui.components.shownDate
 import app.flowi.ui.strings.t
 import app.flowi.ui.tags.tagText
 import app.flowi.ui.theme.AppThemeData
@@ -154,7 +155,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                                 title       = if (x.isIncome) x.source else catPath(data, x.categoryId, tr),
                                 // v0.9.3: parts of a split expense are marked with ⇄
                                 subtitle    = (if (x.splitGroup.isNotBlank()) "⇄ " else "") + accountPrefix(x) +
-                                              (if (x.isIncome) "" else "${x.description.ifBlank { "—" }} · ") + x.date +
+                                              (if (x.isIncome) "" else "${x.description.ifBlank { "—" }} · ") + shownDate(x.date) +
                                               tagSuffix(x) + placeSuffix(x) + noteSuffix(x),
                                 amountText  = x.amount.inCurrency(accountCur(x), if (x.isIncome) "+" else "−"),
                                 amountColor = if (x.isIncome) kGood else kBad,
@@ -168,7 +169,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             val trf = row.transfer
                             HistoryRow(
                                 title       = "${accName(trf.fromAccountId)} ${flowArrow()} ${accName(trf.toAccountId)}",
-                                subtitle    = "${trf.note.ifBlank { "—" }} · ${trf.date}",
+                                subtitle    = "${trf.note.ifBlank { "—" }} · ${shownDate(trf.date)}",
                                 amountText  = trf.amountText(
                                     data.account(trf.fromAccountId)?.currency ?: "", data.account(trf.toAccountId)?.currency ?: ""
                                 ),

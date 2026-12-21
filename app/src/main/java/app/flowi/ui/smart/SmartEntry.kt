@@ -64,6 +64,8 @@ import app.flowi.ui.components.fill
 import app.flowi.ui.dialogs.spendOptions
 import app.flowi.ui.entry.CategoryPicker
 import app.flowi.ui.lock.rememberLockAwareLauncher
+import app.flowi.ui.components.LocalLanguage
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -301,6 +303,7 @@ fun speechLanguage(lang: String): String = when (lang) {
     "de" -> "de-DE"
     "ar" -> "ar"
     "zh" -> "zh-CN"
+    "sk" -> "sk-SK"
     else -> "en-US"
 }
 
@@ -352,7 +355,7 @@ fun ReviewList(
     Text(t(tr, "smart_check"), color = th.fg.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp)
     val sum = Money.sum(rows.map { it.money ?: Money.ZERO })
     if (total != null && total != sum) Text(
-        t(tr, "smart_total_differs").fill("total", total.format()).fill("sum", sum.format()), color = kWarn, fontSize = 13.sp, lineHeight = 18.sp,
+        t(tr, "smart_total_differs").fill("total", Formats.number(total, LocalLanguage.current)).fill("sum", Formats.number(sum, LocalLanguage.current)), color = kWarn, fontSize = 13.sp, lineHeight = 18.sp,
     )
     rows.forEach { row ->
         val d = row.draft

@@ -32,6 +32,7 @@ import app.flowi.domain.model.Money
 import app.flowi.ui.accounts.SmallIconButton
 import app.flowi.ui.components.AccordionSection
 import app.flowi.ui.components.shown
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -41,18 +42,14 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 /** "20 Dec 2026, 14:05" in the app language. */
 fun formatTime(ms: Long, language: String): String =
     DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withLocale(Locale.forLanguageTag(language)).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
+        .withLocale(Formats.locale(language)).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 
 /** "20 Dec 2026" for a yyyy-MM-dd rate date. */
-fun formatRateDate(date: String, language: String): String = runCatching {
-    DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(Locale.forLanguageTag(language))
-        .format(java.time.LocalDate.parse(date))
-}.getOrDefault(date)
+fun formatRateDate(date: String, language: String): String = Formats.date(date, language)
 
 /** Currency dropdown: "EUR  €". */
 @Composable

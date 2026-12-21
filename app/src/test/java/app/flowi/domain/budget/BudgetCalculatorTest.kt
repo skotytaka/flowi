@@ -248,7 +248,7 @@ class BudgetCalculatorTest {
         assertNull(Money.parse("abc"))
         assertNull(Money.parse("1.2.3"))
         assertNull(Money.parse(""))
-        assertEquals("12.50", c(1250).format().replace(',', '.'))
-        assertEquals("-5.00", c(-500).format().replace(',', '.'))
+        assertEquals("12.50", c(1250).toString())
+        assertEquals("-5.00", c(-500).toString())
     }
 }

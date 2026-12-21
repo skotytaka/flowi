@@ -31,6 +31,8 @@ import app.flowi.ui.components.SquareSegmented
 import app.flowi.ui.components.shakeOnTrigger
 import app.flowi.ui.plan.PlanDraft
 import app.flowi.ui.plan.PlanFields
+import app.flowi.ui.components.LocalLanguage
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -804,8 +806,8 @@ fun SplitExpenseDialog(
                 ) {
                     Text(
                         "${t(tr,"split_total")}: " +
-                            amounts.joinToString(" + ") { it.format() } +
-                            " = ${total.format()} ${data.account(account)?.currency?.let { Currencies.symbol(it) } ?: sym}",
+                            amounts.map { Formats.number(it, LocalLanguage.current) }.joinToString(" + ") +
+                            " = ${Formats.number(total, LocalLanguage.current)}\u00A0${data.account(account)?.currency?.let { Currencies.symbol(it) } ?: sym}",
                         fontSize   = 12.sp,
                         color      = th.accent,
                         fontWeight = FontWeight.Medium

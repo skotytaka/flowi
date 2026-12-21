@@ -9,7 +9,7 @@ import app.flowi.domain.currency.Currencies
 /** Name of the account created for existing entries (and on a fresh install), per app language. */
 object DefaultAccount {
     val NAMES = linkedMapOf(
-        "en" to "Main", "uk" to "Основний", "de" to "Hauptkonto", "ar" to "الحساب الرئيسي", "zh" to "主账户",
+        "en" to "Main", "uk" to "Основний", "de" to "Hauptkonto", "ar" to "الحساب الرئيسي", "zh" to "主账户", "sk" to "Hlavný",
     )
     fun name(language: String?): String = NAMES[language] ?: NAMES.getValue("en")
 }

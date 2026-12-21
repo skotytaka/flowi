@@ -38,6 +38,7 @@ import app.flowi.ui.components.PeriodChips
 import app.flowi.ui.components.SegmentedToggle
 import app.flowi.ui.dialogs.catDisplay
 import app.flowi.ui.entry.catPath
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kChartColors
@@ -128,7 +129,7 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
 
         if (!main.isComplete) {
             Text(
-                t(tr, "stats_unconverted").replace("{n}", "${main.unconverted.size}"),
+                plural(tr, "stats_unconverted", main.unconverted.size),
                 color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp
             )
         }

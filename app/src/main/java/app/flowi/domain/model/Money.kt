@@ -26,15 +26,6 @@ value class Money(val minor: Long) : Comparable<Money> {
     /** Exact decimal value, e.g. 1234 → 12.34. */
     fun toBigDecimal(): BigDecimal = BigDecimal.valueOf(minor, 2)
 
-    /**
-     * Two decimals, formatted like 0.9.7 did ("%.2f" in the phone's locale).
-     * Locale-aware number formatting comes in a later phase.
-     */
-    fun format(): String = "%.2f".format(toBigDecimal())
-
-    /** Whole units, rounded half up ("%.0f" in 0.9.7). */
-    fun formatWhole(): String = "%.0f".format(toBigDecimal().setScale(0, RoundingMode.HALF_UP))
-
     /** Plain "1234.5" form for text fields: no grouping, no trailing zeros. */
     fun toInputString(): String = toBigDecimal().stripTrailingZeros().toPlainString()
 

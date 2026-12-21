@@ -73,6 +73,8 @@ import app.flowi.ui.components.fill
 import app.flowi.ui.entry.CategoryPicker
 import app.flowi.ui.entry.catPath
 import app.flowi.ui.lock.rememberLockAwareLauncher
+import app.flowi.ui.components.shownDate
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -132,7 +134,7 @@ fun CsvSection(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
         Dialog(onDismissRequest = { file = null }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
             CsvImportContent(bytes, vm, lang, th, tr, Modifier.fillMaxSize().background(th.bg).safeDrawingPadding().imePadding(), onCancel = { file = null }) { n ->
                 file = null
-                status = (if (n == null) t(tr, "smart_not_saved") else t(tr, "csv_imported").replace("{n}", "$n")) to (n == null)
+                status = (if (n == null) t(tr, "smart_not_saved") else plural(tr, "csv_imported", n)) to (n == null)
             }
         }
     }
@@ -316,7 +318,7 @@ private fun CsvPreview(rows: List<CsvRow>, adding: Int, data: BudgetData, th: Ap
                 Text(d.amount?.inCurrency(cur, if (income) "+" else "−") ?: "", color = th.fg, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
             }
             Text(
-                listOfNotNull(d.date, if (income) t(tr, "income_lbl") else catPath(data, d.categoryId, tr), if (r.duplicate) t(tr, "csv_duplicate") else null).joinToString(" · "),
+                listOfNotNull(shownDate(d.date), if (income) t(tr, "income_lbl") else catPath(data, d.categoryId, tr), if (r.duplicate) t(tr, "csv_duplicate") else null).joinToString(" · "),
                 color = if (r.duplicate) kWarn else th.fg.copy(alpha = 0.65f), fontSize = 11.sp, lineHeight = 15.sp,
             )
         }

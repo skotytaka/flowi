@@ -22,6 +22,7 @@ import app.flowi.ui.components.AccordionSection
 import app.flowi.ui.components.DateField
 import app.flowi.ui.components.SquareSegmented
 import app.flowi.ui.dialogs.catDisplay
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -171,7 +172,7 @@ fun DeleteDataSection(
                         color = th.fg, fontSize = 14.sp
                     )
                     if (p.unconverted > 0) Text(
-                        t(tr, "del_summary_unconverted").replace("{n}", "${p.unconverted}"),
+                        plural(tr, "del_summary_unconverted", p.unconverted),
                         color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp
                     )
                     if (scope != "category" && p.transfers > 0) Text(

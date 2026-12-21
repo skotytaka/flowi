@@ -38,19 +38,20 @@ import app.flowi.ui.components.fill
 import app.flowi.ui.components.shown
 import app.flowi.ui.components.signed
 import app.flowi.ui.entry.catPath
+import app.flowi.ui.strings.plural
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
 import app.flowi.ui.theme.kGood
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
-import java.util.Locale
 
 /** "Dec", or "25 Dec" when the budget month does not start on the 1st. */
 fun monthLabel(start: LocalDate, lang: String): String =
-    start.format(DateTimeFormatter.ofPattern(if (start.dayOfMonth == 1) "LLL" else "d MMM", Locale.forLanguageTag(lang)))
+    start.format(DateTimeFormatter.ofPattern(if (start.dayOfMonth == 1) "LLL" else "d MMM", Formats.locale(lang)))
 
-private fun dayLabel(d: LocalDate, lang: String): String = d.format(DateTimeFormatter.ofPattern("d MMM", Locale.forLanguageTag(lang)))
+private fun dayLabel(d: LocalDate, lang: String): String = d.format(DateTimeFormatter.ofPattern("d MMM", Formats.locale(lang)))
 
 /** Month against month, the last months, and what stands out. Nothing here leaves the phone. */
 @Composable
@@ -161,7 +162,7 @@ private fun NotesCard(x: InsightsData, data: BudgetData, raw: BudgetData, lang: 
                 .fill("now", if (cur != null) r.txn.amount.inCurrency(cur) else r.txn.amount.shown(sym)).fill("name", name))
         }
         x.longestStreak?.let { s ->
-            note("🌿", t(tr, "ins_streak").replace("{n}", "${s.days}").fill("from", dayLabel(s.from, lang)).fill("to", dayLabel(s.to, lang)))
+            note("🌿", plural(tr, "ins_streak", s.days).fill("from", dayLabel(s.from, lang)).fill("to", dayLabel(s.to, lang)))
         }
         Text(t(tr, "ins_local"), color = th.fg.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 15.sp)
     }

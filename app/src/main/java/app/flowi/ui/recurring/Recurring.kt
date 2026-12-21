@@ -74,6 +74,8 @@ import app.flowi.ui.dialogs.SpendDialog
 import app.flowi.ui.entry.CategoryPicker
 import app.flowi.ui.entry.catPath
 import app.flowi.ui.rates.formatRateDate
+import app.flowi.ui.strings.plural
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -81,18 +83,17 @@ import app.flowi.ui.theme.otfColors
 import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
-import java.util.Locale
 
 /** "Every 2 months on day 30", "Weekly on Mon", "Yearly on 29 Feb" — in the app language. */
 fun scheduleText(s: Schedule, tr: Map<String, String>, language: String): String {
-    val locale = Locale.forLanguageTag(language)
+    val locale = Formats.locale(language)
     val unit = when (s.frequency) {
-        Frequency.DAILY -> if (s.interval == 1) t(tr, "rec_daily") else t(tr, "rec_every_n_days").replace("{n}", "${s.interval}")
-        Frequency.WEEKLY -> (if (s.interval == 1) t(tr, "rec_weekly") else t(tr, "rec_every_n_weeks").replace("{n}", "${s.interval}")) +
+        Frequency.DAILY -> if (s.interval == 1) t(tr, "rec_daily") else plural(tr, "rec_every_n_days", s.interval)
+        Frequency.WEEKLY -> (if (s.interval == 1) t(tr, "rec_weekly") else plural(tr, "rec_every_n_weeks", s.interval)) +
             " · " + DayOfWeek.of(s.weekday).getDisplayName(TextStyle.SHORT, locale)
-        Frequency.MONTHLY -> (if (s.interval == 1) t(tr, "rec_monthly") else t(tr, "rec_every_n_months").replace("{n}", "${s.interval}")) +
+        Frequency.MONTHLY -> (if (s.interval == 1) t(tr, "rec_monthly") else plural(tr, "rec_every_n_months", s.interval)) +
             " · " + t(tr, "rec_on_day").replace("{n}", "${s.monthDay}")
-        Frequency.YEARLY -> (if (s.interval == 1) t(tr, "rec_yearly") else t(tr, "rec_every_n_years").replace("{n}", "${s.interval}")) +
+        Frequency.YEARLY -> (if (s.interval == 1) t(tr, "rec_yearly") else plural(tr, "rec_every_n_years", s.interval)) +
             " · " + s.start.month.getDisplayName(TextStyle.SHORT, locale) + " " + s.start.dayOfMonth
     }
     return unit
@@ -112,7 +113,7 @@ fun RecurringSection(vm: BudgetViewModel, language: String, th: AppThemeData, tr
     var creating by remember { mutableStateOf(false) }
     AccordionSection(
         title = t(tr, "recurring"),
-        subtitle = if (rules.isEmpty()) t(tr, "recurring_none") else t(tr, "recurring_count").replace("{n}", "${rules.size}"),
+        subtitle = if (rules.isEmpty()) t(tr, "recurring_none") else plural(tr, "recurring_count", rules.size),
         expanded = expanded, th = th, onToggle = { expanded = !expanded }
     ) {
         Text(t(tr, "recurring_hint"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.5f), lineHeight = 16.sp)
@@ -318,7 +319,7 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
                                     .semantics { selected = sel }
                                     .padding(horizontal = 10.dp, vertical = 8.dp)
                             ) {
-                                Text(DayOfWeek.of(d).getDisplayName(TextStyle.SHORT, Locale.forLanguageTag(language)),
+                                Text(DayOfWeek.of(d).getDisplayName(TextStyle.SHORT, Formats.locale(language)),
                                     color = if (sel) th.bg else th.fg, fontSize = 13.sp)
                             }
                         }

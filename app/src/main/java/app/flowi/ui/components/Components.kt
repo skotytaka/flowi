@@ -9,6 +9,7 @@ import app.flowi.domain.budget.normalizeDate
 import app.flowi.domain.budget.parseIsoDate
 import app.flowi.domain.budget.todayIso
 import app.flowi.domain.model.Money
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -109,7 +110,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.launch
-import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.roundToLong
 
@@ -862,7 +862,7 @@ fun DateField(
     onChange: (String) -> Unit
 ) {
     var showPicker by remember { mutableStateOf(false) }
-    val display = if (value.isBlank() && emptyText != null) emptyText else if (value.isBlank()) "${t(tr, "today")} · ${todayIso()}" else value
+    val display = if (value.isBlank() && emptyText != null) emptyText else if (value.isBlank()) "${t(tr, "today")} · ${Formats.date(todayIso(), langCode)}" else Formats.date(value, langCode)
 
     Column {
         Text(label, fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
@@ -902,7 +902,7 @@ fun CalendarPickerDialog(
     onDismiss: () -> Unit,
     onPick: (String) -> Unit
 ) {
-    val locale = remember(langCode) { Locale.forLanguageTag(langCode) }
+    val locale = remember(langCode) { Formats.locale(langCode) }
     val todayStr = todayIso()
     var selected by remember { mutableStateOf(normalizeDate(initial) ?: todayStr) }
     var shownMonth by remember {

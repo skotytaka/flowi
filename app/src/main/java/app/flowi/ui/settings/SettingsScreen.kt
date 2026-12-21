@@ -45,6 +45,7 @@ import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.rates.RatesViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.flowi.ui.strings.kLanguageNames
+import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.flowiLogoRes
@@ -63,7 +64,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
-import java.util.Locale
 
 @Composable
 fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThemeData, tr: Map<String, String>) {
@@ -357,7 +357,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             val folderPicker = rememberLockAwareLauncher(ActivityResultContracts.OpenDocumentTree()) { uri ->
                 if (uri != null) vm.setAutoFolder(uri)
             }
-            val locale = remember(st.language) { Locale.forLanguageTag(st.language) }
+            val locale = remember(st.language) { Formats.locale(st.language) }
             fun time(ms: Long) = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
                 .withLocale(locale).format(Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault()))
 

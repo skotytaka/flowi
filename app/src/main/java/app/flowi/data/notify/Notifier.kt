@@ -29,6 +29,8 @@ import app.flowi.domain.notify.NotificationPrefs
 import app.flowi.domain.notify.NotificationState
 import app.flowi.ui.components.AmountMasker
 import app.flowi.ui.strings.kT
+import app.flowi.ui.strings.Formats
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -128,9 +130,8 @@ class Notifier(
             due.forEach { b ->
                 val cur = data.account(b.rule.accountId)?.currency ?: s.currency
                 val what = b.rule.description.ifBlank { data.category(b.rule.categoryId)?.name ?: "" }
-                val text = t(tr, if (p.billDays == 0) "notif_bill_today" else "notif_bill_text")
-                    .replace("{what}", what).replace("{amount}", AmountMasker.text(b.rule.amount, Currencies.symbol(cur), s.hideAmounts))
-                    .replace("{n}", "${p.billDays}")
+                val text = (if (p.billDays == 0) t(tr, "notif_bill_today") else plural(tr, "notif_bill_text", p.billDays))
+                    .replace("{what}", what).replace("{amount}", AmountMasker.text(b.rule.amount, Currencies.symbol(cur), s.hideAmounts, s.language))
                 post(CH_BILLS, ID_BILL + b.rule.id.toInt(), t(tr, "notif_bill_title"), text, OpenTarget.RECURRING)
             }
             state = NotificationPlanner.afterBills(state, due, rules.map { it.id }.toSet())
@@ -138,8 +139,8 @@ class Notifier(
         if (bills && p.debts) {
             val due = NotificationPlanner.debts(data.debts, today, p.billDays, state)
             due.forEach { d ->
-                val text = t(tr, if (d.iOwe) "notif_debt_owe" else "notif_debt_owed").replace("{person}", d.person).replace("{date}", d.dueDate!!)
-                    .replace("{amount}", AmountMasker.text(d.left, Currencies.symbol(d.currency), s.hideAmounts))
+                val text = t(tr, if (d.iOwe) "notif_debt_owe" else "notif_debt_owed").replace("{person}", d.person).replace("{date}", Formats.date(d.dueDate!!, s.language))
+                    .replace("{amount}", AmountMasker.text(d.left, Currencies.symbol(d.currency), s.hideAmounts, s.language))
                 post(CH_DEBTS, ID_DEBT + d.id.toInt(), t(tr, "notif_debt_title"), text, OpenTarget.HOME)
             }
             state = NotificationPlanner.afterDebts(state, due, data.debts.map { it.id }.toSet())
@@ -152,7 +153,7 @@ class Notifier(
             val low = NotificationPlanner.lowCategories(summary, monthStart, state)
             low.forEach { l ->
                 val text = t(tr, "notif_low_text").replace("{category}", l.name)
-                    .replace("{amount}", AmountMasker.text(l.remaining, Currencies.symbol(s.currency), s.hideAmounts))
+                    .replace("{amount}", AmountMasker.text(l.remaining, Currencies.symbol(s.currency), s.hideAmounts, s.language))
                 post(CH_LOW, ID_LOW + l.categoryId.toInt(), t(tr, "notif_low_title"), text, OpenTarget.HOME)
             }
             state = NotificationPlanner.afterLow(state, low, monthStart)
@@ -162,7 +163,7 @@ class Notifier(
             val fresh = NotificationPlanner.newInbox(pending.map { it.id }, state)
             if (fresh.isNotEmpty()) {
                 post(CH_INBOX, ID_INBOX, t(tr, "notif_inbox_title"),
-                    t(tr, "notif_inbox_text").replace("{n}", "${pending.size}"), OpenTarget.HOME)
+                    plural(tr, "notif_inbox_text", pending.size), OpenTarget.HOME)
             }
             state = NotificationPlanner.afterInbox(state, pending.map { it.id })
         }

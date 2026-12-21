@@ -28,6 +28,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.flowi.domain.model.Money
+import app.flowi.ui.strings.Formats
 
 /**
  * "Hide amounts": the one place that turns money into text for the screen.
@@ -36,17 +37,24 @@ import app.flowi.domain.model.Money
 object AmountMasker {
     const val MASK = "••••"
 
-    /** "12.50 €", or "•••• €" when hidden. */
-    fun text(amount: Money, sym: String, hidden: Boolean): String =
-        "${if (hidden) MASK else amount.format()} $sym"
+    /** "12.50 €" as written in [language], or "•••• €" when hidden. The space never breaks the line. */
+    fun text(amount: Money, sym: String, hidden: Boolean, language: String): String =
+        "${if (hidden) MASK else Formats.number(amount, language)}\u00A0$sym"
 
     /** Whole units without the space, as in "500€": category allocations. */
-    fun whole(amount: Money, sym: String, hidden: Boolean): String =
-        "${if (hidden) MASK else amount.formatWhole()}$sym"
+    fun whole(amount: Money, sym: String, hidden: Boolean, language: String): String =
+        "${if (hidden) MASK else Formats.whole(amount, language)}$sym"
 }
 
 /** True while amounts are hidden; provided at the root from the setting. */
 val LocalHideAmounts = staticCompositionLocalOf { false }
+
+/** The app's language, for numbers and dates; provided at the root. */
+val LocalLanguage = staticCompositionLocalOf { "en" }
+
+/** "20 Dec 2026" for a stored yyyy-MM-dd date. */
+@Composable @ReadOnlyComposable
+fun shownDate(iso: String): String = Formats.date(iso, LocalLanguage.current)
 
 @Composable @ReadOnlyComposable
 fun Money.shown(sym: String): String = signed("", sym)
@@ -57,7 +65,7 @@ fun Money.shown(sym: String): String = signed("", sym)
  */
 @Composable @ReadOnlyComposable
 fun Money.signed(sign: String, sym: String): String {
-    val text = sign + AmountMasker.text(this, sym, LocalHideAmounts.current)
+    val text = sign + AmountMasker.text(this, sym, LocalHideAmounts.current, LocalLanguage.current)
     return if (LocalLayoutDirection.current == LayoutDirection.Rtl) LRI + text + PDI else text
 }
 
@@ -74,7 +82,7 @@ fun FitText(text: String, color: Color, fontSize: TextUnit, fontWeight: FontWeig
 }
 
 @Composable @ReadOnlyComposable
-fun Money.shownWhole(sym: String): String = AmountMasker.whole(this, sym, LocalHideAmounts.current)
+fun Money.shownWhole(sym: String): String = AmountMasker.whole(this, sym, LocalHideAmounts.current, LocalLanguage.current)
 
 /** Eye button that hides or shows every amount in the app. */
 @Composable

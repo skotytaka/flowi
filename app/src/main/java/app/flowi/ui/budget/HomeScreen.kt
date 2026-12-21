@@ -63,6 +63,7 @@ import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
 import app.flowi.ui.plan.GoalLine
 import app.flowi.ui.plan.PlanCard
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -203,7 +204,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             item(key = "unconverted") {
                 val currencies = ui.unconverted.mapNotNull { ui.data.account(it.accountId)?.currency }.distinct().joinToString(", ")
                 Text(
-                    t(tr, "entries_unconverted").replace("{n}", "${ui.unconverted.size}").replace("{currencies}", currencies),
+                    plural(tr, "entries_unconverted", ui.unconverted.size).replace("{currencies}", currencies),
                     color = kBad, fontSize = 12.sp, lineHeight = 16.sp,
                     modifier = Modifier.padding(horizontal = 4.dp)
                 )

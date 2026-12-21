@@ -49,12 +49,12 @@ object LocalEntryParser {
 
     private class Words(vararg w: String) { val words: List<String> = w.toList() }
 
-    private val today = Words("today", "сьогодні", "heute", "اليوم", "今天")
-    private val yesterday = Words("yesterday", "вчора", "учора", "gestern", "أمس", "امس", "昨天")
-    private val beforeYesterday = Words("day before yesterday", "позавчора", "vorgestern", "أول أمس", "前天")
+    private val today = Words("today", "dnes", "сьогодні", "heute", "اليوم", "今天")
+    private val yesterday = Words("yesterday", "včera", "вчора", "учора", "gestern", "أمس", "امس", "昨天")
+    private val beforeYesterday = Words("day before yesterday", "predvčerom", "позавчора", "vorgestern", "أول أمس", "前天")
     private val income = Words(
         "salary", "income", "received", "got paid", "зарплата", "зарплату", "дохід", "отримав", "отримала", "отримано",
-        "gehalt", "lohn", "einnahme", "erhalten", "راتب", "دخل", "استلمت", "工资", "收入", "收到",
+        "výplata", "mzda", "príjem", "gehalt", "lohn", "einnahme", "erhalten", "راتب", "دخل", "استلمت", "工资", "收入", "收到",
     )
     private val currencyWords = mapOf(
         "USD" to listOf("$", "usd", "dollar", "dollars", "долар", "долари", "доларів", "دولار", "美元"),

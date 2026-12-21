@@ -86,6 +86,7 @@ import app.flowi.domain.model.AppSettings
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.budget.HomeScreen
 import app.flowi.ui.components.LocalHideAmounts
+import app.flowi.ui.components.LocalLanguage
 import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
 import app.flowi.ui.dialogs.SplitExpenseDialog
@@ -130,7 +131,7 @@ fun FlowiThemed(settings: AppSettings, content: @Composable (AppThemeData, Map<S
             primary = th.accent, onBackground = th.fg, onSurface = th.fg
         )
     ) {
-        CompositionLocalProvider(LocalLayoutDirection provides direction, LocalHideAmounts provides settings.hideAmounts) {
+        CompositionLocalProvider(LocalLayoutDirection provides direction, LocalHideAmounts provides settings.hideAmounts, LocalLanguage provides settings.language) {
             content(th, tr)
         }
     }

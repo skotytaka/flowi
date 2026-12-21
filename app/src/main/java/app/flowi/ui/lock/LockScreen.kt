@@ -38,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import app.flowi.data.security.LockManager
 import app.flowi.data.security.PinResult
+import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.flowiLogoRes
@@ -58,7 +59,7 @@ fun pinMessage(r: PinResult, tr: Map<String, String>): String? = when (r) {
     PinResult.Ok -> null
     is PinResult.Wrong -> when {
         r.lockoutMs > 0 -> t(tr, "pin_locked_out").replace("{time}", formatWait(r.lockoutMs))
-        r.attemptsLeft in 1..3 -> t(tr, "pin_wrong_left").replace("{n}", r.attemptsLeft.toString())
+        r.attemptsLeft in 1..3 -> plural(tr, "pin_wrong_left", r.attemptsLeft)
         else -> t(tr, "pin_wrong")
     }
     is PinResult.LockedOut -> t(tr, "pin_locked_out").replace("{time}", formatWait(r.remainingMs))
