@@ -103,3 +103,8 @@ fun HideAmountsButton(hidden: Boolean, color: Color, label: String, onToggle: ()
     }
 }
 
+/**
+ * Puts [value] into a sentence at {[name]} so that its parts keep their
+ * order in right-to-left text ("45.90 €" stays together in Arabic).
+ */
+fun String.fill(name: String, value: String): String = replace("{$name}", "\u2068$value\u2069")

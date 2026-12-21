@@ -170,6 +170,10 @@ class ScreensSmokeTest {
         c.budget.addExpense(cats.first { it.name == "Rent" }.id, Money(600_00), "Rent", month(1), account)
         c.budget.saveCategory(cats.first { it.name == "Holiday" }.id, "Holiday", CategoryMode.PERCENTAGE, 2000, Money.ZERO, true, CategoryKind.SAVING,
             planning = CategoryPlan(RolloverMode.CARRY, goalTarget = Money(1500_00), goalDeadline = "2030-06-01", goalBefore = Money(320_00)))
+        listOf(1L, 2L, 3L).forEach { m ->
+            c.budget.addIncome("Salary", Money(1900_00), LocalDate.now().withDayOfMonth(1).minusMonths(m).toString(), account)
+            repeat(4) { c.budget.addExpense(food, Money(20_00 + m * 100 + it * 50), "Market", LocalDate.now().withDayOfMonth(1).minusMonths(m).plusDays(it * 5L).toString(), account) }
+        }
         val debt = c.plan.saveDebt(null, DebtInput(true, "Olha", Money(150_00), "EUR", dueDate = "2030-01-15", accountId = account))!!
         c.plan.addPayment(debt, Money(50_00), "", account)
         c.plan.saveDebt(null, DebtInput(false, "Ivan", Money(80_00), "EUR", note = "bike"))
@@ -208,6 +212,11 @@ class ScreensSmokeTest {
             shot("home_middle_$lang")
             rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("🎯", substring = true))
             shot("home_scrolled_$lang")
+            tap("stats")
+            rule.onAllNodes(hasText(s("ins_compare"))).onLast().performScrollTo()
+            shot("insights_$lang")
+            rule.onAllNodes(hasText(s("ins_local"))).onLast().performScrollTo()
+            shot("insights_end_$lang")
             fieldsOnly = true
             tap("more_details")
             shot("entry_fields_$lang")

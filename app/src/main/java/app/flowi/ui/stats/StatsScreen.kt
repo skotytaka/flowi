@@ -41,6 +41,11 @@ import app.flowi.ui.entry.catPath
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kChartColors
+import app.flowi.domain.insight.Insights
+import app.flowi.domain.insight.InsightsData
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.StateFlow
@@ -56,6 +61,14 @@ class StatsViewModel(private val c: AppContainer) : ViewModel() {
     val inMain: StateFlow<InMain> =
         combine(c.budget.observe(), c.settings.observe(), c.rates.observe()) { d, s, fx -> MainCurrency.of(d, MoneyConverter(s.currency, fx)) }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), InMain(BudgetData(), emptyList(), "USD"))
+
+    /** Entries as they were entered, for amounts that must not depend on an exchange rate. */
+    val raw: StateFlow<BudgetData> = c.budget.observe().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), BudgetData())
+
+    val insights: StateFlow<InsightsData?> =
+        combine(inMain, raw, settings, c.recurring.observeEntriesOfRules()) { m, r, s, rules ->
+            Insights.all(m.data, r, rules.values, s.monthResetDay, LocalDate.now(c.clock))
+        }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     suspend fun apiKey(): String = c.settings.apiKey().trim()
 
@@ -79,6 +92,8 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
     val main     by vm.inMain.collectAsState()
     val data     = main.data
     val settings by vm.settings.collectAsState()
+    val insights by vm.insights.collectAsState()
+    val raw      by vm.raw.collectAsState()
     val filtered = remember(data, period, settings.monthResetDay) {
         val f = PeriodFilter(BudgetPeriod.of(period), settings.monthResetDay, vm.clock)
         data.expenses.filter { it.date in f }
@@ -180,6 +195,8 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                 }
             }
         }
+
+        insights?.let { InsightCards(it, data, raw, settings.language, th, tr, sym) }
 
         // v0.9: AI analysis of the whole budget (month + all time + by day)
         Spacer(Modifier.height(4.dp))

@@ -60,6 +60,7 @@ import app.flowi.ui.accounts.AccountPicker
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.components.DateField
 import app.flowi.ui.components.SegmentedToggle
+import app.flowi.ui.components.fill
 import app.flowi.ui.dialogs.spendOptions
 import app.flowi.ui.entry.CategoryPicker
 import app.flowi.ui.lock.rememberLockAwareLauncher
@@ -351,7 +352,7 @@ fun ReviewList(
     Text(t(tr, "smart_check"), color = th.fg.copy(alpha = 0.7f), fontSize = 13.sp, lineHeight = 18.sp)
     val sum = Money.sum(rows.map { it.money ?: Money.ZERO })
     if (total != null && total != sum) Text(
-        t(tr, "smart_total_differs").replace("{total}", total.format()).replace("{sum}", sum.format()), color = kWarn, fontSize = 13.sp, lineHeight = 18.sp,
+        t(tr, "smart_total_differs").fill("total", total.format()).fill("sum", sum.format()), color = kWarn, fontSize = 13.sp, lineHeight = 18.sp,
     )
     rows.forEach { row ->
         val d = row.draft
@@ -369,7 +370,7 @@ fun ReviewList(
                 isError = row.money == null || row.key in over, modifier = Modifier.fillMaxWidth(),
             )
             row.otherCurrency?.let {
-                Text(t(tr, "smart_other_currency").replace("{currency}", it), color = kWarn, fontSize = 12.sp, lineHeight = 16.sp)
+                Text(t(tr, "smart_other_currency").fill("currency", it), color = kWarn, fontSize = 12.sp, lineHeight = 16.sp)
             }
             if (d.type == TxnType.EXPENSE) CategoryPicker(data, d.categoryId, options, th, tr, noneLabel = t(tr, "smart_choose")) { put(row.copy(draft = d.copy(categoryId = it))) }
             AccountPicker(data, d.accountId, th, tr) { put(row.copy(draft = d.copy(accountId = it), otherCurrency = null)) }

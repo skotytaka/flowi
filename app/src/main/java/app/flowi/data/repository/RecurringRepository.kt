@@ -80,6 +80,11 @@ class RecurringRepository(
     /** Entries that were made by recurring rules. */
     fun observeEntryIds(): Flow<Set<Long>> = dao.observeOccurrences().map { l -> l.mapNotNull { it.txnId }.toSet() }
 
+    /** The entries each rule made, by rule. */
+    fun observeEntriesOfRules(): Flow<Map<Long, List<Long>>> = dao.observeOccurrences().map { l ->
+        l.filter { it.txnId != null }.groupBy({ it.ruleId }, { it.txnId!! })
+    }
+
     fun observePending(): Flow<List<PendingOccurrence>> =
         combine(observeRules(), dao.observeOccurrences()) { rules, occ ->
             val byId = rules.associateBy { it.id }
