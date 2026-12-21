@@ -15,6 +15,7 @@ import app.flowi.domain.model.Txn
 import app.flowi.data.repository.SaveCategoryResult
 import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.EntryExtras
+import app.flowi.domain.model.QuickTemplate
 import app.flowi.domain.model.extras
 import app.flowi.domain.model.with
 import app.flowi.ui.entry.CategoryPicker
@@ -143,7 +144,9 @@ fun IncomeDialog(
                     value = dateStr, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
-                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
+                EntryExtrasFields(extras, vm, lang, th, tr, favourite = {
+                    QuickTemplate(0, TxnType.INCOME, Money.parse(amountStr), null, account, source, extras.tags)
+                }) { extras = it }
             }
         },
         confirmButton = {
@@ -428,7 +431,9 @@ fun SpendDialog(
                     value = dateStr, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { dateStr = it }
-                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
+                EntryExtrasFields(extras, vm, lang, th, tr, favourite = {
+                    QuickTemplate(0, TxnType.EXPENSE, Money.parse(amountStr), target, account, desc, extras.tags)
+                }) { extras = it }
             }
         },
         confirmButton  = {
@@ -522,7 +527,9 @@ fun EditExpenseDialog(
                     value = date, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { date = it }
-                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
+                EntryExtrasFields(extras, vm, lang, th, tr, favourite = {
+                    QuickTemplate(0, TxnType.EXPENSE, Money.parse(amountStr), category, account, desc, extras.tags)
+                }) { extras = it }
             }
         },
         confirmButton  = {
@@ -584,7 +591,9 @@ fun EditIncomeDialog(
                     value = date, label = t(tr,"date"),
                     langCode = lang, th = th, tr = tr
                 ) { date = it }
-                EntryExtrasFields(extras, vm, lang, th, tr) { extras = it }
+                EntryExtrasFields(extras, vm, lang, th, tr, favourite = {
+                    QuickTemplate(0, TxnType.INCOME, Money.parse(amountStr), null, account, source, extras.tags)
+                }) { extras = it }
             }
         },
         confirmButton  = {

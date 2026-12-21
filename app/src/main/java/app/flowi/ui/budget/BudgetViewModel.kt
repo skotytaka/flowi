@@ -37,6 +37,18 @@ import app.flowi.domain.model.RecurringRule
 import app.flowi.data.repository.RuleDeletion
 import app.flowi.data.repository.RuleInput
 import app.flowi.domain.model.TxnType
+import app.flowi.data.repository.SavedFilter
+import app.flowi.data.repository.TemplateRemoval
+import app.flowi.domain.budget.canAddAtOnce
+import app.flowi.domain.model.QuickTemplate
+import app.flowi.domain.search.EntryKind
+import app.flowi.domain.search.FilterTotals
+import app.flowi.domain.search.HistoryEntry
+import app.flowi.domain.search.TxnFilter
+import app.flowi.domain.search.filterTotals
+import java.time.LocalDate
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,6 +72,14 @@ data class HomeUiState(
     val converter: MoneyConverter = MoneyConverter.identity("USD"),
     /** Entries left out of budgets because their currency has no rate yet. */
     val unconverted: List<Txn> = emptyList(),
+)
+
+/** The History list for the current search and filters. */
+data class HistoryUiState(
+    val data: BudgetData = BudgetData(),
+    val filter: TxnFilter = TxnFilter(kind = EntryKind.EXPENSE),
+    val rows: List<HistoryEntry> = emptyList(),
+    val totals: FilterTotals = FilterTotals(Money.ZERO, Money.ZERO, 0, 0),
 )
 
 /**
@@ -131,6 +151,49 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     fun updateIncome(id: Long, source: String, amount: Money, date: String, accountId: Long? = null, extras: EntryExtras? = null) =
         viewModelScope.launch { repo.updateIncome(id, source, amount, date, accountId, extras) }
+
+    // ── Favourites ──
+
+    val favourites: StateFlow<List<QuickTemplate>> =
+        c.favourites.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Adds the favourite with today's date (undo offered), or calls [ask] when it needs the dialog. */
+    fun quickAdd(f: QuickTemplate, ask: () -> Unit) = viewModelScope.launch {
+        val d = data.value
+        val account = f.accountId ?: repo.lastUsedAccount()
+        if (!canAddAtOnce(f, d, summary(BudgetPeriod.ALL), f.amount?.let { toMain(it, account, "") })) { ask(); return@launch }
+        val x = EntryExtras(tags = f.tags)
+        val id = if (f.type == TxnType.INCOME) repo.addIncome(f.text, f.amount!!, "", account, x)
+        else repo.addExpense(f.categoryId!!, f.amount!!, f.text, "", account, x)
+        if (id != null) { _undo.emit(UndoAction.Added(id)); notifyChange() }
+    }
+
+    fun saveFavourite(f: QuickTemplate) = viewModelScope.launch { c.favourites.save(f) }
+    fun setFavouriteOrder(ids: List<Long>) = viewModelScope.launch { c.favourites.setOrder(ids) }
+    fun deleteFavourite(id: Long) = viewModelScope.launch { c.favourites.delete(id)?.let { _undo.emit(UndoAction.FavouriteRemoved(it)) } }
+
+    /** Currency shown for a favourite without an account of its own. */
+    fun lastCurrency(): String = converter.value.main
+
+    // ── History search ──
+
+    /** Kept here so the search survives switching screens. Starts on expenses, as before. */
+    val historyFilter = MutableStateFlow(TxnFilter(kind = EntryKind.EXPENSE))
+
+    val savedFilters: StateFlow<List<SavedFilter>> =
+        c.savedFilters.observe().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    val history: StateFlow<HistoryUiState> = combine(data, historyFilter, settings, converter) { d, f, s, conv ->
+        val rows = f.existing(d).apply(d, s.monthResetDay, LocalDate.now(c.clock))
+        HistoryUiState(d, f, rows, filterTotals(rows, d, conv))
+    }.flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HistoryUiState())
+
+    fun totalsOf(rows: List<HistoryEntry>): FilterTotals = filterTotals(rows, data.value, converter.value)
+
+    fun saveFilter(name: String, f: TxnFilter) = viewModelScope.launch { c.savedFilters.save(name, f) }
+    fun renameFilter(id: Long, name: String, onResult: (Boolean) -> Unit) = viewModelScope.launch { onResult(c.savedFilters.rename(id, name)) }
+    fun moveFilter(id: Long, delta: Int) = viewModelScope.launch { c.savedFilters.move(id, delta) }
+    fun deleteFilter(id: Long) = viewModelScope.launch { c.savedFilters.delete(id)?.let { _undo.emit(UndoAction.FilterRemoved(it)) } }
 
     // ── Tags ──
 
@@ -249,6 +312,9 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
             is UndoAction.CategoryRemoved -> repo.undoDeleteCategory(action.deletion)
             is UndoAction.AccountRemoved -> c.accounts.undoDelete(action.deletion)
             is UndoAction.TransferRemoved -> c.transfers.restore(action.transfer)
+            is UndoAction.Added -> repo.deleteTxn(action.txnId) != null
+            is UndoAction.FavouriteRemoved -> c.favourites.restore(action.removal)
+            is UndoAction.FilterRemoved -> c.savedFilters.restore(action.row)
             is UndoAction.TagRemoved -> c.tags.restore(action.removal)
             is UndoAction.RuleRemoved -> c.recurring.restore(action.deletion)
             is UndoAction.OccurrenceSkipped -> c.recurring.unskip(action.occurrenceId)
@@ -274,6 +340,19 @@ sealed interface UndoAction {
 
     data class TransferRemoved(val transfer: Transfer) : UndoAction {
         override val messageKey get() = "deleted_transfer"
+    }
+
+    /** A one-tap favourite was added. */
+    data class Added(val txnId: Long) : UndoAction {
+        override val messageKey get() = "added_entry"
+    }
+
+    data class FavouriteRemoved(val removal: TemplateRemoval) : UndoAction {
+        override val messageKey get() = "deleted_favourite"
+    }
+
+    data class FilterRemoved(val row: app.flowi.data.db.SavedFilterEntity) : UndoAction {
+        override val messageKey get() = "deleted_filter"
     }
 
     data class TagRemoved(val removal: TagRemoval) : UndoAction {

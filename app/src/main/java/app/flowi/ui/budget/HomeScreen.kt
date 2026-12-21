@@ -36,6 +36,7 @@ import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.model.Account
 import app.flowi.ui.accounts.AccountDialog
 import app.flowi.ui.rates.formatRateDate
+import app.flowi.ui.favourites.FavouritesRow
 import app.flowi.ui.recurring.InboxCard
 import androidx.lifecycle.viewmodel.compose.viewModel
 import app.flowi.flowiViewModelFactory
@@ -217,6 +218,8 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                 onEdit = { accountDialog = it },
             )
         }
+
+        item(key = "favourites") { FavouritesRow(vm, lang, th, tr, sym) }
 
         item(key = "actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

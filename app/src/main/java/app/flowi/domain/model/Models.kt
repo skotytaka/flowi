@@ -230,3 +230,17 @@ data class EntryExtras(
 val Txn.extras: EntryExtras get() = EntryExtras(note, tags, place, photoPath)
 val EntryDraft.extras: EntryExtras get() = EntryExtras(note, tags, place, photoPath)
 fun EntryDraft.with(x: EntryExtras): EntryDraft = copy(note = x.note, tags = x.tags, place = x.place, photoPath = x.photoPath)
+
+/** A quick-add favourite. Without an amount (or a category for an expense) it opens the filled-in dialog. */
+data class QuickTemplate(
+    val id: Long,
+    val type: TxnType,
+    val amount: Money?,
+    val categoryId: Long?,
+    val accountId: Long?,
+    /** Expense description or income source. */
+    val text: String,
+    val tags: List<Long> = emptyList(),
+) {
+    fun toDraft() = EntryDraft(type = type, amount = amount, categoryId = categoryId, accountId = accountId, text = text, tags = tags)
+}

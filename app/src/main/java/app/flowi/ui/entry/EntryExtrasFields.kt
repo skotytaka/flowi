@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import app.flowi.domain.model.EntryExtras
+import app.flowi.domain.model.QuickTemplate
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.strings.t
 import app.flowi.ui.tags.TagPicker
@@ -29,8 +30,11 @@ import app.flowi.ui.theme.otfColors
 @Composable
 fun EntryExtrasFields(
     value: EntryExtras, vm: BudgetViewModel, language: String, th: AppThemeData, tr: Map<String, String>,
+    /** Builds a favourite from what is entered; null = no "save as favourite" here. */
+    favourite: (() -> QuickTemplate)? = null,
     onChange: (EntryExtras) -> Unit,
 ) {
+    var starred by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(value != EntryExtras()) }
     if (!open) {
         TextButton(onClick = { open = true }) {
@@ -44,5 +48,8 @@ fun EntryExtrasFields(
             value = value.note, onValueChange = { onChange(value.copy(note = it)) }, label = { Text(t(tr, "note")) },
             colors = otfColors(th), shape = RoundedCornerShape(12.dp), maxLines = 4, modifier = Modifier.fillMaxWidth()
         )
+        if (favourite != null) TextButton(onClick = { vm.saveFavourite(favourite()); starred = true }, enabled = !starred) {
+            Text("★ " + t(tr, if (starred) "favourite_saved" else "favourite_save"), color = if (starred) th.fg.copy(alpha = 0.6f) else th.accent)
+        }
     }
 }
