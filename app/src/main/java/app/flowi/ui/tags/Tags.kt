@@ -95,7 +95,7 @@ fun TagPicker(selected: List<Long>, vm: BudgetViewModel, th: AppThemeData, tr: M
         if (shown.isNotEmpty() || (typed != null && exact == null)) {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 shown.forEach { tag ->
-                    Pill("#${tag.name}", tag.id in selected, th) {
+                    Pill("\u2068#${tag.name}\u2069", tag.id in selected, th) {
                         onChange(if (tag.id in selected) selected - tag.id else selected + tag.id)
                     }
                 }
@@ -106,6 +106,7 @@ fun TagPicker(selected: List<Long>, vm: BudgetViewModel, th: AppThemeData, tr: M
 }
 
 /** "#food #trip" for list rows; "" without tags. */
+// \u2068…\u2069 isolate the text, so "#trip" keeps its # in front in Arabic too
 fun tagText(ids: List<Long>, tags: List<Tag>): String =
     ids.mapNotNull { id -> tags.firstOrNull { it.id == id }?.name }.joinToString(" ") { "#$it" }
 
@@ -149,7 +150,7 @@ fun TagTotalsDialog(vm: BudgetViewModel, th: AppThemeData, tr: Map<String, Strin
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(Modifier.weight(1f)) {
-                            Text("#${x.tag.name}", color = th.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
+                            Text("\u2068#${x.tag.name}\u2069", color = th.fg, fontSize = 14.sp, fontWeight = FontWeight.Medium)
                             Text(t(tr, "entries_n").replace("{n}", "${x.count}"), color = th.fg.copy(alpha = 0.5f), fontSize = 11.sp)
                         }
                         Column(horizontalAlignment = Alignment.End) {
@@ -176,7 +177,7 @@ private fun TagDialog(tag: Tag, vm: BudgetViewModel, th: AppThemeData, tr: Map<S
     val others = data.tags.filter { it.id != tag.id }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("#${tag.name}", color = th.fg, fontWeight = FontWeight.Bold) },
+        title = { Text("\u2068#${tag.name}\u2069", color = th.fg, fontWeight = FontWeight.Bold) },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(value = name, onValueChange = { name = it; taken = false }, label = { Text(t(tr, "tag_name")) },
@@ -185,7 +186,7 @@ private fun TagDialog(tag: Tag, vm: BudgetViewModel, th: AppThemeData, tr: Map<S
                 if (others.isNotEmpty()) {
                     TextButton(onClick = { merging = !merging }) { Text(t(tr, "tag_merge"), color = th.accent) }
                     if (merging) FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        others.forEach { o -> Pill("#${o.name}", false, th) { vm.mergeTags(tag.id, o.id); onDismiss() } }
+                        others.forEach { o -> Pill("\u2068#${o.name}\u2069", false, th) { vm.mergeTags(tag.id, o.id); onDismiss() } }
                     }
                 }
                 TextButton(onClick = { vm.deleteTag(tag.id); onDismiss() }) { Text(t(tr, "tag_delete"), color = kBad) }

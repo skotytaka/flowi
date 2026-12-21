@@ -185,7 +185,7 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
         Spacer(Modifier.height(4.dp))
         Button(
             onClick   = { aiConfirm = true },
-            modifier  = Modifier.fillMaxWidth().height(50.dp),
+            modifier  = Modifier.fillMaxWidth().heightIn(min = 50.dp),
             colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
             shape     = RoundedCornerShape(14.dp),
             elevation = ButtonDefaults.buttonElevation(0.dp)

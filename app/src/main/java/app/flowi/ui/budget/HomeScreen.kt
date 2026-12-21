@@ -188,10 +188,10 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                         color = th.bg, fontSize = 11.sp, fontWeight = FontWeight.Medium
                     )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                    StatMini("↑ ${pIncSum.shown(sym)}", t(tr,"income_lbl"), th.bg)
-                    StatMini("↓ ${pExpSum.shown(sym)}", t(tr,"expenses_lbl"), th.bg)
-                    StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StatMini("↑ ${pIncSum.shown(sym)}", t(tr,"income_lbl"), th.bg, Modifier.weight(1f))
+                    StatMini("↓ ${pExpSum.shown(sym)}", t(tr,"expenses_lbl"), th.bg, Modifier.weight(1f))
+                    StatMini("= ${(pIncSum - pExpSum).shown(sym)}", t(tr,"balance_lbl"), th.bg, Modifier.weight(1f))
                 }
             }
         }
@@ -225,7 +225,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Button(
                     onClick   = { showIncome = true },
-                    modifier  = Modifier.weight(1f).height(46.dp),
+                    modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
                     colors    = ButtonDefaults.buttonColors(containerColor = th.cardBg, contentColor = th.fg),
                     shape     = RoundedCornerShape(14.dp),
                     elevation = ButtonDefaults.buttonElevation(0.dp)
@@ -236,7 +236,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                 }
                 Button(
                     onClick   = { showCategory = true },
-                    modifier  = Modifier.weight(1f).height(46.dp),
+                    modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
                     colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
                     shape     = RoundedCornerShape(14.dp),
                     elevation = ButtonDefaults.buttonElevation(0.dp)

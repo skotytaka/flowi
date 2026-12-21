@@ -90,7 +90,7 @@ fun FavouritesRow(vm: BudgetViewModel, language: String, th: AppThemeData, tr: M
     var managing by remember { mutableStateOf(false) }
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         favourites.forEach { f ->
-            val amount = f.amount?.let { " " + (if (f.type == TxnType.INCOME) "+" else "") + it.inCurrency(data.account(f.accountId ?: last)?.currency ?: main) } ?: ""
+            val amount = f.amount?.let { " " + it.inCurrency(data.account(f.accountId ?: last)?.currency ?: main, if (f.type == TxnType.INCOME) "+" else "") } ?: ""
             Pill("★ " + f.title(data, tr) + amount, false, th) { vm.quickAdd(f) { open = f } }
         }
         Pill(if (favourites.isEmpty()) "★ " + t(tr, "favourite_add") else "+", false, th) { creating = true }

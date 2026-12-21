@@ -156,7 +156,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                                 subtitle    = (if (x.splitGroup.isNotBlank()) "⇄ " else "") + accountPrefix(x) +
                                               (if (x.isIncome) "" else "${x.description.ifBlank { "—" }} · ") + x.date +
                                               tagSuffix(x) + placeSuffix(x) + noteSuffix(x),
-                                amountText  = (if (x.isIncome) "+" else "−") + x.amount.inCurrency(accountCur(x)),
+                                amountText  = x.amount.inCurrency(accountCur(x), if (x.isIncome) "+" else "−"),
                                 amountColor = if (x.isIncome) kGood else kBad,
                                 th          = th,
                                 onEdit      = { if (x.isIncome) editInc = x else editExp = x },

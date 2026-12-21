@@ -46,6 +46,7 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -133,10 +134,10 @@ fun animateMoney(target: Money): Money {
 // ── Small building blocks ─────────────────────────────────────────────────────
 
 @Composable
-fun StatMini(value: String, label: String, tint: Color) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(value, color = tint, fontSize = 13.sp, fontWeight = FontWeight.SemiBold)
-        Text(label, color = tint.copy(alpha = 0.65f), fontSize = 10.sp)
+fun StatMini(value: String, label: String, tint: Color, modifier: Modifier = Modifier) {
+    Column(modifier, horizontalAlignment = Alignment.CenterHorizontally) {
+        FitText(value, tint, 13.sp, FontWeight.SemiBold)
+        FitText(label, tint.copy(alpha = 0.65f), 10.sp)
     }
 }
 
@@ -194,13 +195,9 @@ fun SegmentedToggle(
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    label,
-                    fontSize   = 13.sp,
-                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                    color      = if (selected) th.bg else th.fg.copy(alpha = 0.55f),
-                    maxLines   = 1,
-                    overflow   = TextOverflow.Ellipsis
+                FitText(
+                    label, if (selected) th.bg else th.fg.copy(alpha = 0.55f), 13.sp,
+                    if (selected) FontWeight.SemiBold else FontWeight.Normal, Modifier.padding(horizontal = 4.dp)
                 )
             }
         }
@@ -392,7 +389,7 @@ fun HistoryRow(
                 )
                 Text(
                     subtitle, color = th.fg.copy(alpha = 0.45f), fontSize = 11.sp,
-                    maxLines = 1, overflow = TextOverflow.Ellipsis
+                    maxLines = 3, overflow = TextOverflow.Ellipsis
                 )
             }
             Text(amountText, color = amountColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
@@ -527,20 +524,16 @@ fun SquareSegmented(
             Box(
                 Modifier
                     .weight(1f)
-                    .height(42.dp)
+                    .heightIn(min = 42.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(bg)
                     .border(1.dp, bd, RoundedCornerShape(10.dp))
                     .clickable { onSelect(key) },
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    label,
-                    fontSize   = 12.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
-                    color      = if (sel) th.bg else th.fg.copy(alpha = 0.75f),
-                    maxLines   = 1,
-                    overflow   = TextOverflow.Ellipsis
+                FitText(
+                    label, if (sel) th.bg else th.fg.copy(alpha = 0.75f), 12.sp,
+                    if (sel) FontWeight.SemiBold else FontWeight.Normal, Modifier.padding(horizontal = 3.dp)
                 )
             }
         }

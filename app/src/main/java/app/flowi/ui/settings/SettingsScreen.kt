@@ -287,14 +287,14 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
                         onClick   = { status = null; showExport = true },
-                        modifier  = Modifier.weight(1f).height(44.dp),
+                        modifier  = Modifier.weight(1f).heightIn(min = 44.dp),
                         colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
                         shape     = RoundedCornerShape(12.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp)
                     ) { Text(t(tr, "export_data"), fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }
                     Button(
                         onClick   = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/zip", "application/octet-stream")) },
-                        modifier  = Modifier.weight(1f).height(44.dp),
+                        modifier  = Modifier.weight(1f).heightIn(min = 44.dp),
                         colors    = ButtonDefaults.buttonColors(containerColor = th.fg.copy(alpha = 0.08f), contentColor = th.fg),
                         shape     = RoundedCornerShape(12.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp)
@@ -427,7 +427,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                 Button(
                     onClick   = { vm.backupNow(); info = t(tr, "backup_now_started") },
                     enabled   = ab.frequency != AutoBackupFrequency.OFF && ab.folderUri != null,
-                    modifier  = Modifier.fillMaxWidth().padding(top = 8.dp).height(44.dp),
+                    modifier  = Modifier.fillMaxWidth().padding(top = 8.dp).heightIn(min = 44.dp),
                     colors    = ButtonDefaults.buttonColors(containerColor = th.fg.copy(alpha = 0.08f), contentColor = th.fg),
                     shape     = RoundedCornerShape(12.dp),
                     elevation = ButtonDefaults.buttonElevation(0.dp)

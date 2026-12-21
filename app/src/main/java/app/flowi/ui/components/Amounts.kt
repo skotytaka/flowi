@@ -8,6 +8,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
+import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -19,7 +21,12 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import app.flowi.domain.model.Money
 
 /**
@@ -42,7 +49,29 @@ object AmountMasker {
 val LocalHideAmounts = staticCompositionLocalOf { false }
 
 @Composable @ReadOnlyComposable
-fun Money.shown(sym: String): String = AmountMasker.text(this, sym, LocalHideAmounts.current)
+fun Money.shown(sym: String): String = signed("", sym)
+
+/**
+ * With a sign in front ("−12.50 €"). In a right-to-left layout the amount is
+ * kept in left-to-right order, otherwise the minus would end up behind it.
+ */
+@Composable @ReadOnlyComposable
+fun Money.signed(sign: String, sym: String): String {
+    val text = sign + AmountMasker.text(this, sym, LocalHideAmounts.current)
+    return if (LocalLayoutDirection.current == LayoutDirection.Rtl) LRI + text + PDI else text
+}
+
+private const val LRI = "\u2066"      // left-to-right isolate
+private const val PDI = "\u2069"      // end of the isolate
+
+/** One line that gets smaller instead of being cut off (large system font, long languages). */
+@Composable
+fun FitText(text: String, color: Color, fontSize: TextUnit, fontWeight: FontWeight? = null, modifier: Modifier = Modifier) {
+    Text(
+        text, modifier, color = color, fontWeight = fontWeight, maxLines = 1,
+        autoSize = TextAutoSize.StepBased(minFontSize = 7.sp, maxFontSize = fontSize, stepSize = 0.5.sp)
+    )
+}
 
 @Composable @ReadOnlyComposable
 fun Money.shownWhole(sym: String): String = AmountMasker.whole(this, sym, LocalHideAmounts.current)

@@ -139,7 +139,7 @@ private fun RuleRow(r: RecurringRule, data: BudgetData, language: String, th: Ap
     ) {
         Column(Modifier.weight(1f)) {
             Text(
-                ruleTitle(r, data, tr) + " · " + (if (r.type == TxnType.INCOME) "+" else "−") + r.amount.inCurrency(account?.currency ?: "USD"),
+                ruleTitle(r, data, tr) + " · " + r.amount.inCurrency(account?.currency ?: "USD", if (r.type == TxnType.INCOME) "+" else "−"),
                 color = if (r.paused) th.fg.copy(alpha = 0.45f) else th.fg, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis
             )
             Text(
@@ -178,7 +178,7 @@ fun InboxCard(vm: BudgetViewModel, language: String, th: AppThemeData, tr: Map<S
                 Column {
                     Text(
                         formatRateDate(p.date, language) + " · " + ruleTitle(p.rule, data, tr) + " · " +
-                            (if (p.rule.type == TxnType.INCOME) "+" else "−") + p.rule.amount.inCurrency(account?.currency ?: "USD"),
+                            p.rule.amount.inCurrency(account?.currency ?: "USD", if (p.rule.type == TxnType.INCOME) "+" else "−"),
                         color = th.fg, fontSize = 14.sp
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {

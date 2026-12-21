@@ -68,6 +68,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
 import androidx.compose.material3.SnackbarDuration
@@ -148,12 +149,12 @@ fun MigrationFailedScreen(error: String, th: AppThemeData, tr: Map<String, Strin
     ) {
         Text(t(tr, "migration_failed").replace("{error}", error), color = th.fg, fontSize = 15.sp)
         Button(
-            onClick = onExport, modifier = Modifier.fillMaxWidth().height(48.dp),
+            onClick = onExport, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
             shape = RoundedCornerShape(14.dp)
         ) { Text(t(tr, "export_old_data"), fontWeight = FontWeight.SemiBold) }
         Button(
-            onClick = onRetry, modifier = Modifier.fillMaxWidth().height(48.dp),
+            onClick = onRetry, modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
             colors = ButtonDefaults.buttonColors(containerColor = th.cardBg, contentColor = th.fg),
             shape = RoundedCornerShape(14.dp)
         ) { Text(t(tr, "retry"), fontWeight = FontWeight.SemiBold) }
@@ -265,7 +266,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                                 else -> Icon(Icons.Default.Settings, null, Modifier.size(22.dp))
                             }
                         },
-                        label  = { Text(label, fontSize = 10.sp, maxLines = 1) },
+                        label  = { app.flowi.ui.components.FitText(label, LocalContentColor.current, 10.sp) },
                         colors = NavigationBarItemDefaults.colors(
                             selectedIconColor   = th.accent,
                             selectedTextColor   = th.accent,

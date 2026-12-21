@@ -136,7 +136,7 @@ fun DeleteDataSection(
                     }
                 }
             },
-            modifier  = Modifier.fillMaxWidth().padding(top = 10.dp).height(48.dp),
+            modifier  = Modifier.fillMaxWidth().padding(top = 10.dp).heightIn(min = 48.dp),
             colors    = ButtonDefaults.buttonColors(containerColor = kBad.copy(alpha = 0.15f)),
             shape     = RoundedCornerShape(14.dp),
             elevation = ButtonDefaults.buttonElevation(0.dp)

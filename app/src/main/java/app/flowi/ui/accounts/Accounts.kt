@@ -60,6 +60,7 @@ import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.Money
 import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.components.shown
+import app.flowi.ui.components.signed
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -104,7 +105,7 @@ private fun AccountIconContent(icon: String, color: Color, size: Int) {
 
 /** "1 234.56 €" in the account's own currency (hidden when amounts are hidden). */
 @Composable
-fun Money.inCurrency(code: String): String = shown(Currencies.symbol(code))
+fun Money.inCurrency(code: String, sign: String = ""): String = signed(sign, Currencies.symbol(code))
 
 /** The accounts card on the Budget screen: ungrouped accounts, then each group with its subtotal. */
 @Composable
