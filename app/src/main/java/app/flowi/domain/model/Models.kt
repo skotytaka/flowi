@@ -54,6 +54,8 @@ data class Category(
     val archivedAt: Long = 0L,
     /** Set on a subcategory: it has no rule of its own and counts toward this parent's budget. */
     val parentId: Long? = null,
+    /** What happens to money left over, and the savings goal. */
+    val plan: app.flowi.domain.plan.CategoryPlan = app.flowi.domain.plan.CategoryPlan(),
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
     /** A budget category of its own: not archived, not Unallocated, not a subcategory. */
@@ -140,6 +142,8 @@ data class BudgetData(
     val groups: List<AccountGroup> = emptyList(),
     val transfers: List<Transfer> = emptyList(),
     val tags: List<Tag> = emptyList(),
+    val rollovers: List<app.flowi.domain.plan.Rollover> = emptyList(),
+    val debts: List<app.flowi.domain.plan.Debt> = emptyList(),
 ) {
     fun tag(id: Long): Tag? = tags.firstOrNull { it.id == id }
 
@@ -147,7 +151,7 @@ data class BudgetData(
     val activeAccounts: List<Account> get() = accounts.filter { !it.isArchived }.sortedWith(compareBy({ it.sortOrder }, { it.id }))
     fun account(id: Long?): Account? = id?.let { i -> accounts.firstOrNull { it.id == i } }
 
-    /** Balance of [account] in its own currency: start + incomes - expenses + transfers in - out. */
+    /** Balance of [account] in its own currency: start + incomes - expenses + transfers in - out + borrowed - lent +/- repayments. */
     fun balance(account: Account): Money {
         var m = account.startingBalance.minor
         txns.forEach { t -> if (t.accountId == account.id) m = if (t.isIncome) Math.addExact(m, t.amount.minor) else Math.subtractExact(m, t.amount.minor) }
@@ -155,6 +159,7 @@ data class BudgetData(
             if (tr.toAccountId == account.id) m = Math.addExact(m, tr.toAmount.minor)
             if (tr.fromAccountId == account.id) m = Math.subtractExact(m, tr.fromAmount.minor)
         }
+        debts.forEach { m = Math.addExact(m, it.effectOn(account.id)) }
         return Money(m)
     }
 

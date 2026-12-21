@@ -71,6 +71,9 @@ class MainViewModel(private val c: AppContainer) : ViewModel() {
             // recurring entries due since the last run (the phone may have been off)
             runCatching { c.recurring.catchUp() }
                 .onFailure { Log.e("Flowi", "Recurring catch-up failed", it) }
+            // money carried into budget months that began since the last start
+            runCatching { c.plan.updateRollovers() }
+                .onFailure { Log.e("Flowi", "Rollover failed", it) }
             runCatching { c.notifier.afterChange() }
                 .onFailure { Log.e("Flowi", "Notifications failed", it) }
             runCatching { RecurringWorker.schedule(c.appContext) }

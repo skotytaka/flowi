@@ -27,7 +27,11 @@ import app.flowi.domain.model.Txn
 import app.flowi.domain.model.TxnType
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import app.flowi.domain.budget.budgetMonthRange
+import app.flowi.domain.plan.CategoryPlan
+import app.flowi.domain.plan.RolloverMode
 import java.time.Clock
+import java.time.LocalDate
 
 /** Name of the Unallocated row. Shown translated, never as this text. */
 const val UNALLOCATED_NAME = "__unallocated__"
@@ -68,6 +72,7 @@ class BudgetRepository(
     private val recurring get() = db.recurringDao()
     private val templates get() = db.templateDao()
     private val savedFilters get() = db.savedFilterDao()
+    private val plan get() = db.planDao()
 
     fun observe(): Flow<BudgetData> =
         combine(
@@ -75,8 +80,12 @@ class BudgetRepository(
                 BudgetData(c.map { it.toDomain() }, t.toDomain(tt), tags = tags.map { it.toDomain() })
             },
             combine(accounts.observeAll(), accounts.observeGroups(), transfers.observeAll()) { a, g, tr -> Triple(a, g, tr) },
-        ) { d, (a, g, tr) ->
-            d.copy(accounts = a.map { it.toDomain() }, groups = g.map { it.toDomain() }, transfers = tr.map { it.toDomain() })
+            combine(plan.observeRollovers(), plan.observeDebts(), plan.observePayments()) { r, d, p -> r.map { it.toDomain() } to d.toDomain(p) },
+        ) { d, (a, g, tr), (rollovers, debts) ->
+            d.copy(
+                accounts = a.map { it.toDomain() }, groups = g.map { it.toDomain() }, transfers = tr.map { it.toDomain() },
+                rollovers = rollovers, debts = debts,
+            )
         }
 
     suspend fun snapshot(): BudgetData = db.withTransaction {
@@ -84,6 +93,7 @@ class BudgetRepository(
             categories.all().map { it.toDomain() }, txns.all().toDomain(tagDao.txnTags()),
             accounts.all().map { it.toDomain() }, accounts.groups().map { it.toDomain() },
             transfers.all().map { it.toDomain() }, tagDao.all().map { it.toDomain() },
+            plan.rollovers().map { it.toDomain() }, plan.debts().toDomain(plan.payments()),
         )
     }
 
@@ -280,6 +290,8 @@ class BudgetRepository(
         overdraft: Boolean,
         kind: CategoryKind,
         parentId: Long? = null,
+        /** null keeps the planning settings of an existing category. */
+        planning: CategoryPlan? = null,
     ): SaveCategoryResult {
         val n = name.trim()
         if (n.isEmpty() || mode == CategoryMode.UNALLOCATED) return SaveCategoryResult.INVALID
@@ -302,10 +314,34 @@ class BudgetRepository(
                 fixedAmount = if (mode.isFixed) fixedAmount else Money.ZERO,
                 overdraft = overdraft, kind = kind,
                 sortOrder = existing?.sortOrder ?: (categories.maxActiveSortOrder() + 1),
+                plan = checkedPlan(planning, existing, kind, all),
             ).toEntity()
             if (existing == null) categories.insert(row) else categories.update(row)
             SaveCategoryResult.SAVED
         }
+    }
+
+    /** Only settings that make sense; carrying starts with the budget month it was turned on in. */
+    private suspend fun checkedPlan(wanted: CategoryPlan?, existing: Category?, kind: CategoryKind, all: List<Category>): CategoryPlan {
+        val old = existing?.plan ?: CategoryPlan()
+        var p = wanted ?: old
+        val target = p.rolloverTarget?.takeIf { t -> t != existing?.id && all.any { it.id == t && it.isActive && it.kind == CategoryKind.SAVING } }
+        if (p.rollover == RolloverMode.SAVE && target == null) p = p.copy(rollover = RolloverMode.CARRY)
+        p = p.copy(rolloverTarget = target.takeIf { p.rollover == RolloverMode.SAVE })
+        val on = p.rollover != RolloverMode.RESET
+        p = p.copy(
+            rolloverNegative = p.rolloverNegative && on,
+            rolloverFrom = when {
+                !on -> null
+                old.rollover != RolloverMode.RESET && old.rolloverFrom != null -> old.rolloverFrom
+                else -> budgetMonthRange(settingDao.get(SettingKeys.MONTH_RESET_DAY)?.toIntOrNull() ?: 1, LocalDate.now(clock)).first.toString()
+            },
+        )
+        val goal = p.goalTarget?.takeIf { it.isPositive && kind == CategoryKind.SAVING }
+        return p.copy(
+            goalTarget = goal, goalDeadline = p.goalDeadline?.takeIf { goal != null }?.let { normalizeDate(it) },
+            goalBefore = if (goal != null) p.goalBefore.coerceAtLeastZero() else Money.ZERO,
+        )
     }
 
     /**
@@ -448,11 +484,12 @@ class BudgetRepository(
 
     /**
      * Removes every entry, transfer, category, account and account group,
-     * recurring rule, favourite, tag and saved filter.
+     * recurring rule, favourite, tag, saved filter and debt.
      * The Unallocated row stays and one empty default account is created.
      * Settings (and exchange rates) are kept.
      */
     suspend fun deleteEverything() = db.withTransaction {
+        plan.deleteAllDebts()               // repayments go with them; rollovers go with the categories
         recurring.deleteAllRules()
         templates.deleteAll()
         savedFilters.deleteAll()

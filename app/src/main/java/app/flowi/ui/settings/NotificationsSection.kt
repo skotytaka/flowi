@@ -73,11 +73,12 @@ fun NotificationsSection(vm: SettingsViewModel, th: AppThemeData, tr: Map<String
                 }) { Text(t(tr, "notif_open_settings"), color = th.accent, fontWeight = FontWeight.SemiBold) }
             }
             NotifySwitch(t(tr, "notif_ch_bills"), p.bills, th) { update(p.copy(bills = it)) }
-            if (p.bills) {
+            if (p.bills || p.debts) {
                 Text(t(tr, "notif_days_before"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                 SegmentedToggle(listOf(t(tr, "notif_same_day"), "1", "2", "3"), p.billDays, th) { update(p.copy(billDays = it)) }
             }
             NotifySwitch(t(tr, "notif_ch_low"), p.lowCategory, th) { update(p.copy(lowCategory = it)) }
+            NotifySwitch(t(tr, "notif_ch_debts"), p.debts, th) { update(p.copy(debts = it)) }
             NotifySwitch(t(tr, "notif_ch_inbox"), p.inbox, th) { update(p.copy(inbox = it)) }
         }
     }

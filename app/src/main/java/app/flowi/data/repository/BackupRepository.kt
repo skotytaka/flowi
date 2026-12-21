@@ -41,6 +41,7 @@ class BackupRepository(
     private val recurring get() = db.recurringDao()
     private val templates get() = db.templateDao()
     private val savedFilters get() = db.savedFilterDao()
+    private val plan get() = db.planDao()
 
     // ── Export ──
 
@@ -55,10 +56,11 @@ class BackupRepository(
             rules = recurring.rules(), ruleTags = tagDao.ruleTags(), occurrences = recurring.occurrences(),
             templates = templates.all(), templateTags = tagDao.templateTags(),
             savedFilters = savedFilters.all(),
+            rollovers = plan.rollovers(), debts = plan.debts(), debtPayments = plan.payments(),
         )
     }
 
-    /** New-format backup (version 3), without secrets. */
+    /** New-format backup, without secrets. */
     suspend fun exportJson(): String = BackupFormat.write(snapshot(), appVersion, clock.instant())
 
     /**
@@ -129,6 +131,8 @@ class BackupRepository(
         val snap = input.withDefaultAccount()
         snap.validate()
         db.withTransaction {
+            plan.deleteAllRollovers()
+            plan.deleteAllDebts()               // repayments go with them
             recurring.deleteAllRules()          // occurrences and rule tags go with them
             templates.deleteAll()
             savedFilters.deleteAll()
@@ -153,6 +157,11 @@ class BackupRepository(
             templates.insertAll(snap.templates)
             tagDao.insertTemplateTags(snap.templateTags)
             savedFilters.insertAll(snap.savedFilters)
+            plan.putRollovers(snap.rollovers)
+            plan.insertDebts(snap.debts)
+            plan.insertPayments(snap.debtPayments)
+            // the carried months belong to the reset day in the file
+            db.settingDao().remove(SettingKeys.ROLLOVER_RESET_DAY)
             db.settingDao().putAll(snap.settings.filterKeys { it in SettingKeys.DATA_KEYS }.map { (k, v) -> SettingEntity(k, v) })
             // the last-used account may not exist any more
             db.settingDao().remove(SettingKeys.LAST_ACCOUNT)
@@ -173,12 +182,13 @@ class BackupRepository(
         check(pct == snap.activePercentBps, "percent sum")
         check(categories.unallocated() != null, "unallocated category")
         check(transfers.count() == snap.transfers.size, "transfer count")
-        val stored = DataSnapshot(categories.all(), txns.all(), emptyMap(), accounts.all(), accounts.groups(), transfers.all())
+        val stored = DataSnapshot(categories.all(), txns.all(), emptyMap(), accounts.all(), accounts.groups(), transfers.all(), debts = plan.debts(), debtPayments = plan.payments())
         check(stored.accounts.size == snap.accounts.size, "account count")
         check(stored.balances() == snap.balances(), "account balances")
         check(tagDao.txnTags().size == snap.txnTags.size && tagDao.all().size == snap.tags.size, "tags")
         check(recurring.rules().size == snap.rules.size && recurring.occurrences().size == snap.occurrences.size, "recurring rules")
         check(templates.all().size == snap.templates.size && savedFilters.all().size == snap.savedFilters.size, "favourites and filters")
+        check(plan.rollovers().size == snap.rollovers.size && stored.debts.size == snap.debts.size && stored.debtPayments.size == snap.debtPayments.size, "debts and rollovers")
     }
 
     // ── One-time move of the 0.9.7 SharedPreferences data ──

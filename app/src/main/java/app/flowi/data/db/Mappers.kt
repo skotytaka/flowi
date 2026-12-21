@@ -12,6 +12,11 @@ import app.flowi.domain.model.Money
 import app.flowi.domain.model.Tag
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.TxnType
+import app.flowi.domain.plan.CategoryPlan
+import app.flowi.domain.plan.Debt
+import app.flowi.domain.plan.DebtPayment
+import app.flowi.domain.plan.Rollover
+import app.flowi.domain.plan.RolloverMode
 
 fun CategoryEntity.toDomain() = Category(
     id = id,
@@ -25,6 +30,10 @@ fun CategoryEntity.toDomain() = Category(
     isUnallocated = isUnallocated,
     archivedAt = archivedAt,
     parentId = parentId,
+    plan = CategoryPlan(
+        rollover = RolloverMode.of(rollover), rolloverTarget = rolloverTarget, rolloverNegative = rolloverNegative, rolloverFrom = rolloverFrom,
+        goalTarget = goalTargetMinor?.let(::Money), goalDeadline = goalDeadline, goalBefore = Money(goalBeforeMinor),
+    ),
 )
 
 fun Category.toEntity() = CategoryEntity(
@@ -39,7 +48,25 @@ fun Category.toEntity() = CategoryEntity(
     isUnallocated = isUnallocated,
     archivedAt = archivedAt,
     parentId = parentId,
+    rollover = plan.rollover.key, rolloverTarget = plan.rolloverTarget, rolloverNegative = plan.rolloverNegative, rolloverFrom = plan.rolloverFrom,
+    goalTargetMinor = plan.goalTarget?.minor, goalDeadline = plan.goalDeadline, goalBeforeMinor = plan.goalBefore.minor,
 )
+
+fun RolloverEntity.toDomain() = Rollover(categoryId, monthStart, Money(amountMinor), targetId, currency, isFixed)
+fun Rollover.toEntity() = RolloverEntity(categoryId, monthStart, amount.minor, targetId, currency, fixed)
+
+fun DebtPaymentEntity.toDomain() = DebtPayment(id, debtId, Money(amountMinor), date, accountId, note)
+fun DebtPayment.toEntity() = DebtPaymentEntity(id, debtId, amount.minor, date, accountId, note)
+
+fun Debt.toEntity() = DebtEntity(id, iOwe, person, amount.minor, currency, date, dueDate, note, accountId, remind, closedAt)
+@JvmName("debtsToDomain")
+fun List<DebtEntity>.toDomain(payments: List<DebtPaymentEntity>): List<Debt> {
+    val byDebt = payments.groupBy { it.debtId }
+    return map { d ->
+        Debt(d.id, d.iOwe, d.person, Money(d.amountMinor), d.currency, d.date, d.dueDate, d.note, d.accountId, d.remind, d.closedAt,
+            byDebt[d.id]?.map { it.toDomain() } ?: emptyList())
+    }
+}
 
 fun TxnEntity.toDomain(tags: List<Long> = emptyList()) = Txn(
     id = id,

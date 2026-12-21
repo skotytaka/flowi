@@ -19,6 +19,7 @@ import app.flowi.domain.recurring.OccurrenceStatus
 import app.flowi.domain.recurring.RuleMode
 import app.flowi.domain.recurring.Schedule
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.combine
 import java.time.Clock
 import java.time.LocalDate
@@ -75,6 +76,9 @@ class RecurringRepository(
 
     fun observeRules(): Flow<List<RecurringRule>> =
         combine(dao.observeRules(), tagDao.observeRuleTags()) { rules, tags -> rules.mapNotNull { it.toDomain(tags) } }
+
+    /** Entries that were made by recurring rules. */
+    fun observeEntryIds(): Flow<Set<Long>> = dao.observeOccurrences().map { l -> l.mapNotNull { it.txnId }.toSet() }
 
     fun observePending(): Flow<List<PendingOccurrence>> =
         combine(observeRules(), dao.observeOccurrences()) { rules, occ ->

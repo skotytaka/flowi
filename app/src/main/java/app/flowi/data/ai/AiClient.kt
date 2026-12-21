@@ -127,7 +127,7 @@ object Ai {
         sb.appendLine("Month income total: ${m(month.income)}")
         mInc.take(30).forEach { sb.appendLine("  + ${it.date} (${wd(it.date)}) ${it.source}: ${m(it.amount)}") }
         sb.appendLine("Month allocation base: income ${m(month.income)} - fixed = NI ${m(month.allocation.percentBase)}; per-category month allocations:")
-        month.lines.forEach { sb.appendLine("  - ${it.category.name}: ${m(it.allocated)}") }
+        month.lines.forEach { sb.appendLine("  - ${it.category.name}: ${m(it.allocated)}${if (it.carried.isZero) "" else " + carried over ${m(it.carried)}"}") }
         sb.appendLine("Month real spending so far: ${m(mExp.filter { !isSaving(it) }.sumMoney { it.amount })} after $elapsedDays of $totalDays days")
         sb.appendLine("Month savings contributions so far: ${m(mExp.filter { isSaving(it) }.sumMoney { it.amount })}")
         sb.appendLine("Expenses by category this month:")

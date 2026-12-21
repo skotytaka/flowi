@@ -14,6 +14,7 @@ import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
 import app.flowi.ui.theme.kChartColors
 import app.flowi.ui.theme.kGood
+import app.flowi.ui.theme.kWarn
 import java.time.LocalDate
 import java.time.YearMonth
 import java.time.format.DateTimeFormatter
@@ -238,13 +239,17 @@ fun CategoryCard(
     /** Subcategories: id, name, spent in the period. */
     children: List<Triple<Long, String, Money>> = emptyList(),
     onSpendChild: (Long) -> Unit = {},
+    /** Carried over from the last month or moved to another category. */
+    carried: Money = Money.ZERO,
+    /** The savings goal. */
+    goal: (@Composable () -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
-    val rem        = alloc - spent
+    val rem        = alloc + carried - spent
     val overBudget = rem.isNegative
-    val exactSpent = rem.isZero && spent.isPositive && alloc.isPositive
+    val exactSpent = rem.isZero && spent.isPositive && (alloc + carried).isPositive
     // Bar fill is a display fraction only; the money stays in cents
-    val target     = if (alloc.isPositive) (spent.minor.toFloat() / alloc.minor.toFloat()).coerceIn(0f, 1f) else 0f
+    val target     = if ((alloc + carried).isPositive) (spent.minor.toFloat() / (alloc + carried).minor.toFloat()).coerceIn(0f, 1f) else 0f
     // Kept as State objects: their .value is read inside drawBehind only, so the
     // bar animates at the draw phase without recomposing the card every frame.
     val progressState = animateFloatAsState(
@@ -280,6 +285,10 @@ fun CategoryCard(
                         "[$modeStr] · ${t(tr,"allocated")}: ${alloc.shown(sym)}",
                         fontSize = 11.sp,
                         color    = th.fg.copy(alpha = 0.45f)
+                    )
+                    if (!carried.isZero) Text(
+                        t(tr, if (carried.isPositive) "carried_in" else "carried_out").replace("{amount}", carried.shown(sym)),
+                        fontSize = 11.sp, color = if (carried.isPositive) kGood else kWarn
                     )
                 }
                 Spacer(Modifier.width(8.dp))
@@ -321,6 +330,7 @@ fun CategoryCard(
                     color      = stateColor
                 )
             }
+            goal?.invoke()
             // Subcategories spend from this budget; a tap adds an expense to one
             children.forEach { (id, childName, childSpent) ->
                 Row(
@@ -847,10 +857,12 @@ fun DateField(
     langCode: String,
     th: AppThemeData,
     tr: Map<String, String>,
+    /** Shown for "" where an empty date means "none" instead of today. */
+    emptyText: String? = null,
     onChange: (String) -> Unit
 ) {
     var showPicker by remember { mutableStateOf(false) }
-    val display = if (value.isBlank()) "${t(tr, "today")} · ${todayIso()}" else value
+    val display = if (value.isBlank() && emptyText != null) emptyText else if (value.isBlank()) "${t(tr, "today")} · ${todayIso()}" else value
 
     Column {
         Text(label, fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))

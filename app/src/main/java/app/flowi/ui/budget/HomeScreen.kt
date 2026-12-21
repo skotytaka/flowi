@@ -61,6 +61,8 @@ import app.flowi.ui.dialogs.ConfirmDialog
 import app.flowi.domain.model.Money
 import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
+import app.flowi.ui.plan.GoalLine
+import app.flowi.ui.plan.PlanCard
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -73,6 +75,7 @@ import kotlinx.coroutines.delay
 @Composable
 fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<String, String>, sym: String) {
     val ui by vm.home.collectAsState()
+    val plan by vm.plan.collectAsState()
     val summary = ui.summary ?: return
     val period  = ui.period
     var showIncome     by remember { mutableStateOf(false) }
@@ -209,6 +212,8 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
 
         if (hasInbox) item(key = "inbox") { InboxCard(vm, lang, th, tr, sym) }
 
+        item(key = "plan") { PlanCard(vm, lang, th, tr, sym) }
+
         item(key = "accounts") {
             AccountsBlock(
                 data = ui.data, converter = ui.converter, th = th, tr = tr, language = lang,
@@ -317,7 +322,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                     onSpend    = { spendTarget = id },
                     isDragging = isDragging,
                     children   = ui.data.children(id).map { ch -> Triple(ch.id, ch.name, summary.spentByCategory[ch.id] ?: Money.ZERO) },
-                    onSpendChild = { spendTarget = it }
+                    onSpendChild = { spendTarget = it },
+                    carried    = line.carried,
+                    goal       = plan?.goals?.get(id)?.let { g -> { GoalLine(g, lang, th, tr, sym) } },
                 )
             }
         }
@@ -345,9 +352,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     accountDialog?.let { a -> AccountDialog(a, vm, ui.currency, lang, th, tr) { accountDialog = null } }
     if (manageAccounts) ManageAccountsDialog(vm, ui.currency, th, tr, onEdit = { accountDialog = it }) { manageAccounts = false }
     if (showIncome)   IncomeDialog(vm, lang, tr, th) { showIncome = false }
-    if (showCategory) CategoryDialog(null, vm, tr, th, sym) { showCategory = false }
+    if (showCategory) CategoryDialog(null, vm, tr, th, sym, lang) { showCategory = false }
     editCategory?.let { c ->
-        CategoryDialog(c, vm, tr, th, sym) { editCategory = null }
+        CategoryDialog(c, vm, tr, th, sym, lang) { editCategory = null }
     }
     deleteCategory?.let { c ->
         // with expenses: archived, they stay in history

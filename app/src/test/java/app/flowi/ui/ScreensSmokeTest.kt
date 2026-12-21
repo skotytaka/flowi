@@ -26,13 +26,14 @@ import androidx.compose.ui.graphics.asAndroidBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
-import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.unit.Density
 import androidx.test.core.app.ApplicationProvider
 import app.flowi.FlowiApplication
@@ -43,6 +44,15 @@ import app.flowi.domain.model.EntryExtras
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.QuickTemplate
 import app.flowi.domain.model.TxnType
+import app.flowi.data.repository.DebtInput
+import app.flowi.domain.plan.CategoryPlan
+import app.flowi.domain.plan.RolloverMode
+import app.flowi.ui.plan.DebtFields
+import app.flowi.ui.plan.DebtList
+import app.flowi.ui.plan.ForecastContent
+import app.flowi.ui.plan.PlanDraft
+import app.flowi.ui.plan.PlanFields
+import androidx.compose.runtime.collectAsState
 import app.flowi.ui.strings.kT
 import app.flowi.ui.theme.kThemes
 import kotlinx.coroutines.runBlocking
@@ -88,6 +98,24 @@ class ScreensSmokeTest {
         }
     }
 
+    /** The insides of the planning dialogs, one under the other. */
+    private var planOnly by mutableStateOf(false)
+
+    @Composable private fun PlanParts(th: AppThemeData, tr: Map<String, String>) {
+        val vm: BudgetViewModel = viewModel(factory = flowiViewModelFactory { BudgetViewModel(it) })
+        val data by vm.data.collectAsState()
+        val plan by vm.plan.collectAsState()
+        val lang = settings.language
+        val holiday = data.categories.firstOrNull { it.name == "Holiday" } ?: return
+        var draft by remember(holiday.id) { mutableStateOf(PlanDraft.of(holiday.plan)) }
+        Column(Modifier.fillMaxSize().background(th.cardBg).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            plan?.let { ForecastContent(it.forecast, data, th, tr, "€") }
+            DebtList(data.debts, lang, th, tr, {}) {}
+            PlanFields(draft, holiday, CategoryKind.SAVING, data, th, tr, lang, "€") { draft = it }
+            data.debts.firstOrNull()?.let { DebtFields(it, vm, lang, th, tr, {}, {}) }
+        }
+    }
+
     private fun shot(name: String) {
         rule.waitForIdle()
         val b = rule.onAllNodes(isRoot()).onLast().captureToImage().asAndroidBitmap()
@@ -113,6 +141,11 @@ class ScreensSmokeTest {
         c.budget.addIncome("Salary", Money(2000_00), month(1), account)
         c.budget.addExpense(food, Money(45_90), "Groceries", month(1), account, EntryExtras("weekly shop", listOf(tag), "Hlavná, Košice"))
         c.budget.addExpense(cats.first { it.name == "Rent" }.id, Money(600_00), "Rent", month(1), account)
+        c.budget.saveCategory(cats.first { it.name == "Holiday" }.id, "Holiday", CategoryMode.PERCENTAGE, 2000, Money.ZERO, true, CategoryKind.SAVING,
+            planning = CategoryPlan(RolloverMode.CARRY, goalTarget = Money(1500_00), goalDeadline = "2030-06-01", goalBefore = Money(320_00)))
+        val debt = c.plan.saveDebt(null, DebtInput(true, "Olha", Money(150_00), "EUR", dueDate = "2030-01-15", accountId = account))!!
+        c.plan.addPayment(debt, Money(50_00), "", account)
+        c.plan.saveDebt(null, DebtInput(false, "Ivan", Money(80_00), "EUR", note = "bike"))
         c.favourites.save(QuickTemplate(0, TxnType.EXPENSE, Money(3_50), food, null, "Coffee"))
         Unit
     }
@@ -122,7 +155,7 @@ class ScreensSmokeTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FlowiThemed(settings) { th, tr ->
-                    if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
+                    if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
                 }
             }
         }
@@ -143,8 +176,10 @@ class ScreensSmokeTest {
             settings = settings.copy(language = lang)
             fontScale = font
             tap("budget")
-            rule.onAllNodes(hasText("★ ", substring = true) and hasClickAction()).onFirst().assertExists()
-            rule.onAllNodes(hasText("Food", substring = true)).onFirst().performScrollTo()
+            // the list builds only what is on the screen
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("★ ", substring = true) and hasClickAction())
+            shot("home_middle_$lang")
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("🎯", substring = true))
             shot("home_scrolled_$lang")
             fieldsOnly = true
             tap("more_details")
@@ -152,6 +187,11 @@ class ScreensSmokeTest {
             rule.onAllNodes(hasText(s("photo_pick"))).onLast().performScrollTo()
             shot("entry_fields_end_$lang")
             fieldsOnly = false
+            planOnly = true
+            shot("plan_$lang")
+            rule.onAllNodes(hasText(s("debt_remind"))).onLast().performScrollTo()
+            shot("plan_end_$lang")
+            planOnly = false
         }
     }
 }

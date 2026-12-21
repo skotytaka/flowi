@@ -72,7 +72,12 @@ object MainCurrency {
                 if (m == null) missing += t else out += t.copy(amount = m)
             }
         }
-        return InMain(data.copy(txns = out), missing, converter.main)
+        // carried money of a former main currency; without a rate it counts as nothing carried
+        val rollovers = data.rollovers.mapNotNull { r ->
+            if (r.currency == converter.main) r
+            else converter.toMain(r.amount, r.currency, r.monthStart)?.let { r.copy(amount = it, currency = converter.main) }
+        }
+        return InMain(data.copy(txns = out, rollovers = rollovers), missing, converter.main)
     }
 
     /** One entry's amount in the main currency, or null without a rate. */

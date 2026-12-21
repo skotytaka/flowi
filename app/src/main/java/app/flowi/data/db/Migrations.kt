@@ -44,7 +44,29 @@ object Migrations {
         override fun migrate(connection: SQLiteConnection) = statements2to3().forEach { connection.execSQL(it) }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    /** v3 → v4: rollover and goal columns on category (off), carried months, debts. Only adds. */
+    val MIGRATION_3_4 = object : Migration(3, 4) {
+        override fun migrate(db: SupportSQLiteDatabase) = statements3to4().forEach { db.execSQL(it) }
+        override fun migrate(connection: SQLiteConnection) = statements3to4().forEach { connection.execSQL(it) }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+
+    fun statements3to4(): List<String> = listOf(
+        "ALTER TABLE `category` ADD COLUMN `rollover` TEXT NOT NULL DEFAULT 'reset'",
+        "ALTER TABLE `category` ADD COLUMN `rollover_target` INTEGER",
+        "ALTER TABLE `category` ADD COLUMN `rollover_negative` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `category` ADD COLUMN `rollover_from` TEXT",
+        "ALTER TABLE `category` ADD COLUMN `goal_target_minor` INTEGER",
+        "ALTER TABLE `category` ADD COLUMN `goal_deadline` TEXT",
+        "ALTER TABLE `category` ADD COLUMN `goal_before_minor` INTEGER NOT NULL DEFAULT 0",
+        "CREATE TABLE IF NOT EXISTS `rollover_entry` (`category_id` INTEGER NOT NULL, `month_start` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, `target_id` INTEGER, `currency` TEXT NOT NULL, `is_fixed` INTEGER NOT NULL, PRIMARY KEY(`category_id`, `month_start`), FOREIGN KEY(`category_id`) REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE )",
+        "CREATE TABLE IF NOT EXISTS `debt` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `i_owe` INTEGER NOT NULL, `person` TEXT NOT NULL, `amount_minor` INTEGER NOT NULL, `currency` TEXT NOT NULL, `date` TEXT NOT NULL, `due_date` TEXT, `note` TEXT NOT NULL, `account_id` INTEGER, `remind` INTEGER NOT NULL, `closed_at` INTEGER NOT NULL, FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "CREATE INDEX IF NOT EXISTS `index_debt_account_id` ON `debt` (`account_id`)",
+        "CREATE TABLE IF NOT EXISTS `debt_payment` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `debt_id` INTEGER NOT NULL, `amount_minor` INTEGER NOT NULL, `date` TEXT NOT NULL, `account_id` INTEGER, `note` TEXT NOT NULL, FOREIGN KEY(`debt_id`) REFERENCES `debt`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE , FOREIGN KEY(`account_id`) REFERENCES `account`(`id`) ON UPDATE NO ACTION ON DELETE RESTRICT )",
+        "CREATE INDEX IF NOT EXISTS `index_debt_payment_debt_id` ON `debt_payment` (`debt_id`)",
+        "CREATE INDEX IF NOT EXISTS `index_debt_payment_account_id` ON `debt_payment` (`account_id`)",
+    )
 
     fun statements2to3(): List<String> = listOf(
             "ALTER TABLE `category` ADD COLUMN `parent_id` INTEGER REFERENCES `category`(`id`) ON UPDATE NO ACTION ON DELETE NO ACTION",

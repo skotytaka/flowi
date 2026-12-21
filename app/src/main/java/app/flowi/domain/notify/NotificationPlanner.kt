@@ -4,6 +4,7 @@ import app.flowi.domain.budget.BudgetSummary
 import app.flowi.domain.model.Money
 import app.flowi.domain.model.RecurringRule
 import app.flowi.domain.model.TxnType
+import app.flowi.domain.plan.Debt
 import java.time.LocalDate
 
 /** Which kinds of notification the user turned on. All off by default. */
@@ -13,8 +14,10 @@ data class NotificationPrefs(
     val billDays: Int = 1,
     val lowCategory: Boolean = false,
     val inbox: Boolean = false,
+    /** Debts with a due date, [billDays] days before it. */
+    val debts: Boolean = false,
 ) {
-    val anyOn: Boolean get() = bills || lowCategory || inbox
+    val anyOn: Boolean get() = bills || lowCategory || inbox || debts
 }
 
 /** What was already notified, so nothing is shown twice. */
@@ -25,6 +28,8 @@ data class NotificationState(
     val low: Map<Long, String> = emptyMap(),
     /** Inbox items already announced. */
     val inbox: Set<Long> = emptySet(),
+    /** Debt id → due date already reminded of. */
+    val debts: Map<Long, String> = emptyMap(),
 )
 
 data class BillReminder(val rule: RecurringRule, val date: LocalDate)
@@ -56,9 +61,21 @@ object NotificationPlanner {
      */
     fun lowCategories(summary: BudgetSummary, monthStart: String, state: NotificationState): List<LowCategory> =
         summary.lines.filter { l ->
-            l.allocated.isPositive && l.spent.isPositive && !l.remaining.isPositive &&
+            l.budget.isPositive && l.spent.isPositive && !l.remaining.isPositive &&
                 state.low[l.category.id] != monthStart
         }.map { LowCategory(it.category.id, it.category.name, it.remaining) }
+
+    /**
+     * Open debts due within [daysBefore] days, or overdue, each once per due
+     * date (so a day without a run does not lose the reminder).
+     */
+    fun debts(debts: List<Debt>, today: LocalDate, daysBefore: Int, state: NotificationState): List<Debt> {
+        val until = today.plusDays(daysBefore.coerceIn(0, 3).toLong()).toString()
+        return debts.filter { d -> d.isOpen && d.remind && d.dueDate != null && d.dueDate <= until && state.debts[d.id] != d.dueDate }
+    }
+
+    fun afterDebts(state: NotificationState, shown: List<Debt>, ids: Set<Long>) =
+        state.copy(debts = (state.debts + shown.associate { it.id to it.dueDate!! }).filterKeys { it in ids })
 
     /** Inbox items not announced yet. */
     fun newInbox(pendingIds: Collection<Long>, state: NotificationState): List<Long> =

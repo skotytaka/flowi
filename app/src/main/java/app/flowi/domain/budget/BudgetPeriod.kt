@@ -43,9 +43,10 @@ fun budgetMonthRange(resetDay: Int, today: LocalDate): Pair<LocalDate, LocalDate
 class PeriodFilter(
     val period: BudgetPeriod,
     resetDay: Int,
-    clock: Clock = Clock.systemDefaultZone(),
+    today: LocalDate,
 ) {
-    private val today: LocalDate = LocalDate.now(clock)
+    constructor(period: BudgetPeriod, resetDay: Int, clock: Clock = Clock.systemDefaultZone()) : this(period, resetDay, LocalDate.now(clock))
+
     private val monthStart: String
     private val monthEnd: String
     private val yearPrefix: String = today.year.toString()

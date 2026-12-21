@@ -1,6 +1,7 @@
 package app.flowi.data.db
 
 import androidx.room.Dao
+import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
@@ -505,4 +506,39 @@ interface SavedFilterDao {
 
     @Query("DELETE FROM saved_filter")
     suspend fun deleteAll()
+}
+
+@Dao
+interface PlanDao {
+    @Query("SELECT * FROM rollover_entry ORDER BY month_start, category_id")
+    fun observeRollovers(): Flow<List<RolloverEntity>>
+    @Query("SELECT * FROM rollover_entry ORDER BY month_start, category_id")
+    suspend fun rollovers(): List<RolloverEntity>
+    @Upsert suspend fun putRollovers(rows: List<RolloverEntity>)
+    @Delete suspend fun deleteRollovers(rows: List<RolloverEntity>)
+    @Query("DELETE FROM rollover_entry") suspend fun deleteAllRollovers()
+
+    @Query("SELECT * FROM debt ORDER BY id")
+    fun observeDebts(): Flow<List<DebtEntity>>
+    @Query("SELECT * FROM debt ORDER BY id")
+    suspend fun debts(): List<DebtEntity>
+    @Query("SELECT * FROM debt WHERE id = :id") suspend fun debt(id: Long): DebtEntity?
+    @Insert suspend fun insertDebt(row: DebtEntity): Long
+    @Insert suspend fun insertDebts(rows: List<DebtEntity>)
+    @Update suspend fun updateDebt(row: DebtEntity)
+    @Query("DELETE FROM debt WHERE id = :id") suspend fun deleteDebt(id: Long)
+    @Query("DELETE FROM debt") suspend fun deleteAllDebts()
+
+    @Query("SELECT * FROM debt_payment ORDER BY date, id")
+    fun observePayments(): Flow<List<DebtPaymentEntity>>
+    @Query("SELECT * FROM debt_payment ORDER BY date, id")
+    suspend fun payments(): List<DebtPaymentEntity>
+    @Query("SELECT * FROM debt_payment WHERE id = :id") suspend fun payment(id: Long): DebtPaymentEntity?
+    @Insert suspend fun insertPayment(row: DebtPaymentEntity): Long
+    @Insert suspend fun insertPayments(rows: List<DebtPaymentEntity>)
+    @Update suspend fun updatePayment(row: DebtPaymentEntity)
+    @Query("DELETE FROM debt_payment WHERE id = :id") suspend fun deletePayment(id: Long)
+
+    @Query("SELECT (SELECT COUNT(*) FROM debt WHERE account_id = :id) + (SELECT COUNT(*) FROM debt_payment WHERE account_id = :id)")
+    suspend fun debtsOnAccount(id: Long): Int
 }

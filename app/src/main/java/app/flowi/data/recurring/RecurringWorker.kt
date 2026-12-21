@@ -27,6 +27,8 @@ class RecurringWorker(context: Context, params: WorkerParameters) : CoroutineWor
         runCatching { c.recurring.catchUp() }
             .onSuccess { Log.i("Flowi", "Recurring: $it") }
             .onFailure { Log.e("Flowi", "Recurring catch-up failed", it) }
+        runCatching { c.plan.updateRollovers() }
+            .onFailure { Log.e("Flowi", "Rollover failed", it) }
         runCatching { c.notifier.daily() }
             .onFailure { Log.e("Flowi", "Notifications failed", it) }
         return Result.success()

@@ -3,6 +3,7 @@ package app.flowi.data
 import android.content.Context
 import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
+import app.flowi.data.backup.BackupFormat
 import app.flowi.data.db.CategoryEntity
 import app.flowi.data.db.FlowiDatabase
 import app.flowi.data.db.QuickTemplateEntity
@@ -76,7 +77,7 @@ class BackupV4Test {
         richData()
         val before = backup.snapshot()
         val json = backup.exportJson()
-        assertEquals(4, JSONObject(json).getInt("version"))
+        assertEquals(BackupFormat.VERSION, JSONObject(json).getInt("version"))
         budget.deleteEverything()
         assertEquals(0, db.tagDao().all().size)
         backup.importJson(json)

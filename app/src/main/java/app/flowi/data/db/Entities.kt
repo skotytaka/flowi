@@ -17,6 +17,9 @@ import androidx.room.PrimaryKey
  * Money is Long minor units (cents). Percent values are Int basis points.
  * Dates are ISO "yyyy-MM-dd" text: it sorts and compares correctly, and a
  * malformed date from an old backup can be kept verbatim instead of being lost.
+ *
+ * Schema v4 (Phase 5): v3 plus rollover and goal columns on category,
+ * rollover_entry, debt and debt_payment.
  */
 
 /**
@@ -59,6 +62,16 @@ data class CategoryEntity(
      * rule of their own: their spending counts toward the parent's budget.
      */
     @ColumnInfo(name = "parent_id") val parentId: Long? = null,
+    /** reset | carry | save: what happens to money left when a budget month ends. */
+    val rollover: String = "reset",
+    /** The savings category for "save" (not a foreign key: a missing one means "carry"). */
+    @ColumnInfo(name = "rollover_target") val rolloverTarget: Long? = null,
+    @ColumnInfo(name = "rollover_negative") val rolloverNegative: Boolean = false,
+    /** Start of the budget month it was turned on in. */
+    @ColumnInfo(name = "rollover_from") val rolloverFrom: String? = null,
+    @ColumnInfo(name = "goal_target_minor") val goalTargetMinor: Long? = null,
+    @ColumnInfo(name = "goal_deadline") val goalDeadline: String? = null,
+    @ColumnInfo(name = "goal_before_minor") val goalBeforeMinor: Long = 0,
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
 }
@@ -347,6 +360,64 @@ data class SavedFilterEntity(
     @ColumnInfo(name = "sort_order") val sortOrder: Int = 0,
 )
 
+/**
+ * Money left in a category that was carried into the budget month starting
+ * [monthStart] (into [targetId] if set). Stored so past months stay as they were.
+ */
+@Entity(
+    tableName = "rollover_entry",
+    primaryKeys = ["category_id", "month_start"],
+    foreignKeys = [ForeignKey(entity = CategoryEntity::class, parentColumns = ["id"], childColumns = ["category_id"], onDelete = ForeignKey.CASCADE)],
+)
+data class RolloverEntity(
+    @ColumnInfo(name = "category_id") val categoryId: Long,
+    @ColumnInfo(name = "month_start") val monthStart: String,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    @ColumnInfo(name = "target_id") val targetId: Long? = null,
+    /** The main currency when it was calculated. */
+    val currency: String,
+    @ColumnInfo(name = "is_fixed") val isFixed: Boolean = false,
+)
+
+/** Money borrowed or lent. With an account it changes that account's balance; never income or spending. */
+@Entity(
+    tableName = "debt",
+    foreignKeys = [ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.RESTRICT)],
+    indices = [Index("account_id")]
+)
+data class DebtEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    /** true = I owe it, false = it is owed to me. */
+    @ColumnInfo(name = "i_owe") val iOwe: Boolean,
+    val person: String,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    val currency: String,
+    val date: String,
+    @ColumnInfo(name = "due_date") val dueDate: String? = null,
+    val note: String = "",
+    @ColumnInfo(name = "account_id") val accountId: Long? = null,
+    val remind: Boolean = true,
+    /** 0 = open, else closed by hand (epoch millis). */
+    @ColumnInfo(name = "closed_at") val closedAt: Long = 0,
+)
+
+@Entity(
+    tableName = "debt_payment",
+    foreignKeys = [
+        ForeignKey(entity = DebtEntity::class, parentColumns = ["id"], childColumns = ["debt_id"], onDelete = ForeignKey.CASCADE),
+        ForeignKey(entity = AccountEntity::class, parentColumns = ["id"], childColumns = ["account_id"], onDelete = ForeignKey.RESTRICT),
+    ],
+    indices = [Index("debt_id"), Index("account_id")]
+)
+data class DebtPaymentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "debt_id") val debtId: Long,
+    @ColumnInfo(name = "amount_minor") val amountMinor: Long,
+    val date: String,
+    @ColumnInfo(name = "account_id") val accountId: Long? = null,
+    val note: String = "",
+)
+
 /** Simple key/value settings (language, theme, currency, reset day, AI, flags). */
 @Entity(tableName = "setting")
 data class SettingEntity(
@@ -393,6 +464,9 @@ object SettingKeys {
     const val NOTIFY_BILL_DAYS = "notify_bill_days"
     const val NOTIFY_LOW = "notify_low"
     const val NOTIFY_INBOX = "notify_inbox"
+    const val NOTIFY_DEBTS = "notify_debts"
+    /** The reset day the stored rollovers were made for. */
+    const val ROLLOVER_RESET_DAY = "rollover_reset_day"
     /** "1" after the note about approximate location was shown once. */
     const val PLACE_NOTE_SEEN = "place_note_seen"
     /** "1": automatic backups are full ones with photos. */

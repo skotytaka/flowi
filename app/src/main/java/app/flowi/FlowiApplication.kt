@@ -62,6 +62,7 @@ class AppContainer(context: Context, val clock: Clock = Clock.systemDefaultZone(
     val savedFilters = app.flowi.data.repository.SavedFilterRepository(database)
     val favourites = app.flowi.data.repository.TemplateRepository(database)
     val tags = app.flowi.data.repository.TagRepository(database)
+    val plan = app.flowi.data.repository.PlanRepository(database, budget, rates, clock)
     val notifier = app.flowi.data.notify.Notifier(appContext, settings, budget, recurring, rates, clock)
     val photos = app.flowi.data.photo.PhotoStore(appContext)
     val places = app.flowi.data.place.PlaceFinder(appContext)

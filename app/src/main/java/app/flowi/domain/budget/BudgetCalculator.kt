@@ -85,8 +85,9 @@ object BudgetCalculator {
         val spentById = periodExpenses.groupBy { parentOf[it.categoryId] ?: it.categoryId }.mapValues { (_, l) -> l.sumMoney { it.amount } }
         val alloc = allocate(data.categories, periodIncome, filter.period)
 
+        val carried = app.flowi.domain.plan.Rollovers.carried(data, filter)
         val lines = data.active.map { c ->
-            CategoryLine(c, alloc.byCategory[c.id] ?: Money.ZERO, spentById[c.id] ?: Money.ZERO)
+            CategoryLine(c, alloc.byCategory[c.id] ?: Money.ZERO, spentById[c.id] ?: Money.ZERO, Money(carried[c.id] ?: 0L))
         }
         val unallocLine = data.unallocated?.let { u ->
             CategoryLine(u, alloc.unallocated, spentById[u.id] ?: Money.ZERO)
@@ -132,8 +133,14 @@ data class Allocation(
     val unallocated: Money,
 )
 
-data class CategoryLine(val category: Category, val allocated: Money, val spent: Money) {
-    val remaining: Money get() = allocated - spent
+data class CategoryLine(
+    val category: Category, val allocated: Money, val spent: Money,
+    /** Money carried over from the last budget month or moved from another category (negative: overspent or moved away). */
+    val carried: Money = Money.ZERO,
+) {
+    /** Everything the category has for the period. */
+    val budget: Money get() = allocated + carried
+    val remaining: Money get() = budget - spent
 }
 
 data class BudgetSummary(

@@ -74,6 +74,7 @@ class Notifier(
         billDays = settings.get(SettingKeys.NOTIFY_BILL_DAYS)?.toIntOrNull()?.coerceIn(0, 3) ?: 1,
         lowCategory = settings.get(SettingKeys.NOTIFY_LOW) == "1",
         inbox = settings.get(SettingKeys.NOTIFY_INBOX) == "1",
+        debts = settings.get(SettingKeys.NOTIFY_DEBTS) == "1",
     )
 
     suspend fun setPrefs(p: NotificationPrefs) {
@@ -81,6 +82,7 @@ class Notifier(
         settings.put(SettingKeys.NOTIFY_BILL_DAYS, p.billDays.coerceIn(0, 3).toString())
         settings.put(SettingKeys.NOTIFY_LOW, if (p.lowCategory) "1" else "0")
         settings.put(SettingKeys.NOTIFY_INBOX, if (p.inbox) "1" else "0")
+        settings.put(SettingKeys.NOTIFY_DEBTS, if (p.debts) "1" else "0")
     }
 
     /** False when Android blocks them (permission denied on 13+, or turned off for the app). */
@@ -99,6 +101,7 @@ class Notifier(
             Triple(CH_BILLS, "notif_ch_bills", NotificationManager.IMPORTANCE_DEFAULT),
             Triple(CH_LOW, "notif_ch_low", NotificationManager.IMPORTANCE_DEFAULT),
             Triple(CH_INBOX, "notif_ch_inbox", NotificationManager.IMPORTANCE_DEFAULT),
+            Triple(CH_DEBTS, "notif_ch_debts", NotificationManager.IMPORTANCE_DEFAULT),
         ).forEach { (id, key, importance) -> nm.createNotificationChannel(NotificationChannel(id, t(tr, key), importance)) }
     }
 
@@ -131,6 +134,15 @@ class Notifier(
                 post(CH_BILLS, ID_BILL + b.rule.id.toInt(), t(tr, "notif_bill_title"), text, OpenTarget.RECURRING)
             }
             state = NotificationPlanner.afterBills(state, due, rules.map { it.id }.toSet())
+        }
+        if (bills && p.debts) {
+            val due = NotificationPlanner.debts(data.debts, today, p.billDays, state)
+            due.forEach { d ->
+                val text = t(tr, if (d.iOwe) "notif_debt_owe" else "notif_debt_owed").replace("{person}", d.person).replace("{date}", d.dueDate!!)
+                    .replace("{amount}", AmountMasker.text(d.left, Currencies.symbol(d.currency), s.hideAmounts))
+                post(CH_DEBTS, ID_DEBT + d.id.toInt(), t(tr, "notif_debt_title"), text, OpenTarget.HOME)
+            }
+            state = NotificationPlanner.afterDebts(state, due, data.debts.map { it.id }.toSet())
         }
         if (p.lowCategory) {
             val inMain = MainCurrency.of(data, MoneyConverter(s.currency, rates.table()))
@@ -183,7 +195,7 @@ class Notifier(
         val o = JSONObject(settings.get(SettingKeys.NOTIFY_STATE) ?: "{}")
         fun map(name: String): Map<Long, String> = o.optJSONObject(name)?.let { m -> m.keys().asSequence().associate { it.toLong() to m.getString(it) } } ?: emptyMap()
         NotificationState(
-            bills = map("bills"), low = map("low"),
+            bills = map("bills"), low = map("low"), debts = map("debts"),
             inbox = o.optJSONArray("inbox")?.let { a -> (0 until a.length()).map { a.getLong(it) }.toSet() } ?: emptySet(),
         )
     }.getOrDefault(NotificationState())
@@ -192,6 +204,7 @@ class Notifier(
         val o = JSONObject()
             .put("bills", JSONObject().apply { s.bills.forEach { (k, v) -> put(k.toString(), v) } })
             .put("low", JSONObject().apply { s.low.forEach { (k, v) -> put(k.toString(), v) } })
+            .put("debts", JSONObject().apply { s.debts.forEach { (k, v) -> put(k.toString(), v) } })
             .put("inbox", JSONArray(s.inbox.toList()))
         settings.put(SettingKeys.NOTIFY_STATE, o.toString())
     }
@@ -203,5 +216,7 @@ class Notifier(
         private const val ID_BILL = 100_000
         private const val ID_LOW = 200_000
         private const val ID_INBOX = 300_000
+        const val CH_DEBTS = "debts"
+        private const val ID_DEBT = 400_000
     }
 }

@@ -29,6 +29,8 @@ import app.flowi.ui.accounts.rememberEntryAccount
 import app.flowi.ui.components.DateField
 import app.flowi.ui.components.SquareSegmented
 import app.flowi.ui.components.shakeOnTrigger
+import app.flowi.ui.plan.PlanDraft
+import app.flowi.ui.plan.PlanFields
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
@@ -176,6 +178,7 @@ fun CategoryDialog(
     tr: Map<String, String>,
     th: AppThemeData,
     sym: String,
+    lang: String,
     /** Preselected parent when adding a subcategory. */
     initialParent: Long? = null,
     onDismiss: () -> Unit
@@ -199,6 +202,7 @@ fun CategoryDialog(
     var saveError by remember { mutableStateOf<String?>(null) }
     var childDialog by remember { mutableStateOf<Category?>(null) }
     var addChild  by remember { mutableStateOf(false) }
+    var planning by remember { mutableStateOf(PlanDraft.of(existing?.plan)) }
     val data by vm.data.collectAsState()
     // one level only: a category with subcategories cannot become one
     val hasChildren = existing != null && data.categories.any { it.parentId == existing.id }
@@ -288,6 +292,7 @@ fun CategoryDialog(
                     )
                     Text(t(tr,"allow_overdraft"), color = th.fg, fontSize = 13.sp)
                 }
+                PlanFields(planning, existing, CategoryKind.of(kind), data, th, tr, lang, sym) { planning = it; saveError = null }
                 }
                 if (existing != null && existing.isActive) {
                     val children = data.children(existing.id)
@@ -316,7 +321,9 @@ fun CategoryDialog(
                     shakeTick++          // no-no
                     return@TextButton
                 }
-                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind), parent) { res ->
+                val plan = planning.toPlan(CategoryKind.of(kind))
+                if (parent == null && plan == null) { saveError = "goal_invalid"; return@TextButton }
+                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind), parent, plan) { res ->
                     when (res) {
                         SaveCategoryResult.SAVED -> onDismiss()
                         SaveCategoryResult.DUPLICATE_NAME -> saveError = "category_name_taken"
@@ -332,8 +339,8 @@ fun CategoryDialog(
         containerColor = th.cardBg,
         shape          = RoundedCornerShape(24.dp)
     )
-    if (addChild && existing != null) CategoryDialog(null, vm, tr, th, sym, initialParent = existing.id) { addChild = false }
-    childDialog?.let { ch -> CategoryDialog(ch, vm, tr, th, sym) { childDialog = null } }
+    if (addChild && existing != null) CategoryDialog(null, vm, tr, th, sym, lang, initialParent = existing.id) { addChild = false }
+    childDialog?.let { ch -> CategoryDialog(ch, vm, tr, th, sym, lang) { childDialog = null } }
 }
 
 /**

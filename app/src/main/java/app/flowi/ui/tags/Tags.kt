@@ -108,7 +108,7 @@ fun TagPicker(selected: List<Long>, vm: BudgetViewModel, th: AppThemeData, tr: M
 /** "#food #trip" for list rows; "" without tags. */
 // \u2068…\u2069 isolate the text, so "#trip" keeps its # in front in Arabic too
 fun tagText(ids: List<Long>, tags: List<Tag>): String =
-    ids.mapNotNull { id -> tags.firstOrNull { it.id == id }?.name }.joinToString(" ") { "#$it" }
+    ids.mapNotNull { id -> tags.firstOrNull { it.id == id }?.name }.joinToString(" ") { "\u2068#$it\u2069" }
 
 /** Settings: opens the tag list with totals. */
 @Composable

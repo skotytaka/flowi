@@ -12,6 +12,9 @@ import app.flowi.data.db.RecurringOccurrenceEntity
 import app.flowi.data.db.RecurringRuleEntity
 import app.flowi.data.db.RuleTagEntity
 import app.flowi.data.db.SavedFilterEntity
+import app.flowi.data.db.DebtEntity
+import app.flowi.data.db.DebtPaymentEntity
+import app.flowi.data.db.RolloverEntity
 import app.flowi.data.db.TagEntity
 import app.flowi.data.db.TemplateTagEntity
 import app.flowi.data.db.TxnTagEntity
@@ -20,17 +23,20 @@ import org.json.JSONObject
 import java.time.Instant
 
 /**
- * Flowi backup file, format version 4 (1.0.0-alpha05 and later):
+ * Flowi backup file, format version 5 (1.0.0-alpha06 and later):
  * ```
- * {"format":"flowi-backup","version":4,"app_version":"1.0.0","created_utc":"2026-12-20T19:00:00Z",
+ * {"format":"flowi-backup","version":5,"app_version":"1.0.0","created_utc":"2026-12-20T19:00:00Z",
  *  "data":{"categories":[…],"txns":[…],"settings":{…},
  *          "accounts":[…],"account_groups":[…],"transfers":[…],"manual_rates":[…],
  *          "tags":[…],"recurring_rules":[…],"recurring_occurrences":[…],
- *          "quick_templates":[…],"saved_filters":[…]}}
+ *          "quick_templates":[…],"saved_filters":[…],
+ *          "rollovers":[…],"debts":[…]}}
  * ```
  * Entries carry note, place, photo (a file name: the photo itself is only in
  * a full .zip backup) and tag ids; categories carry parent_id. Rules and
  * favourites carry their tag ids. Format 3 files have none of these.
+ * Format 5 adds rollover and goal fields on categories, rollovers, and debts
+ * with their repayments.
  *
  * Amounts are integer hundredths in the account's currency, percents integer
  * basis points, rates decimal strings. Secrets (API keys, the auto-backup
@@ -41,7 +47,7 @@ import java.time.Instant
  */
 object BackupFormat {
     const val FORMAT = "flowi-backup"
-    const val VERSION = 4
+    const val VERSION = 5
 
     /** True if [json] is a new-format backup (otherwise it may be a 0.9.x file). */
     fun isFlowiBackup(json: JSONObject): Boolean = json.optString("format") == FORMAT
@@ -56,6 +62,10 @@ object BackupFormat {
                 put("overdraft", c.overdraft); put("kind", c.kind); put("sort_order", c.sortOrder)
                 put("unallocated", c.isUnallocated); put("archived_at", c.archivedAt)
                 c.parentId?.let { put("parent_id", it) }
+                put("rollover", c.rollover); put("rollover_negative", c.rolloverNegative)
+                c.rolloverTarget?.let { put("rollover_target", it) }; c.rolloverFrom?.let { put("rollover_from", it) }
+                c.goalTargetMinor?.let { put("goal_target_minor", it) }; c.goalDeadline?.let { put("goal_deadline", it) }
+                put("goal_before_minor", c.goalBeforeMinor)
             })
         }
         val tagsByTxn = snapshot.txnTags.groupBy({ it.txnId }, { it.tagId })
@@ -134,6 +144,26 @@ object BackupFormat {
         snapshot.savedFilters.forEach { f ->
             filters.put(JSONObject().put("id", f.id).put("name", f.name).put("spec", f.spec).put("sort_order", f.sortOrder))
         }
+        val rollovers = JSONArray()
+        snapshot.rollovers.forEach { r ->
+            rollovers.put(JSONObject().put("category_id", r.categoryId).put("month_start", r.monthStart).put("amount_minor", r.amountMinor)
+                .put("currency", r.currency).put("fixed", r.isFixed).apply { r.targetId?.let { put("target_id", it) } })
+        }
+        val paymentsOf = snapshot.debtPayments.groupBy { it.debtId }
+        val debts = JSONArray()
+        snapshot.debts.forEach { d ->
+            debts.put(JSONObject().apply {
+                put("id", d.id); put("i_owe", d.iOwe); put("person", d.person); put("amount_minor", d.amountMinor); put("currency", d.currency)
+                put("date", d.date); d.dueDate?.let { put("due_date", it) }; put("note", d.note); d.accountId?.let { put("account_id", it) }
+                put("remind", d.remind); put("closed_at", d.closedAt)
+                put("payments", JSONArray().apply {
+                    paymentsOf[d.id]?.forEach { p ->
+                        put(JSONObject().put("id", p.id).put("amount_minor", p.amountMinor).put("date", p.date).put("note", p.note)
+                            .apply { p.accountId?.let { put("account_id", it) } })
+                    }
+                })
+            })
+        }
         val settings = JSONObject()
         snapshot.settings.filterKeys { it in SettingKeys.DATA_KEYS }.forEach { (k, v) -> settings.put(k, v) }
         return JSONObject()
@@ -145,7 +175,8 @@ object BackupFormat {
                 .put("accounts", accounts).put("account_groups", groups).put("transfers", transfers)
                 .put("manual_rates", rates)
                 .put("tags", tags).put("recurring_rules", rules).put("recurring_occurrences", occurrences)
-                .put("quick_templates", templates).put("saved_filters", filters))
+                .put("quick_templates", templates).put("saved_filters", filters)
+                .put("rollovers", rollovers).put("debts", debts))
             .toString(2)
     }
 
@@ -170,6 +201,13 @@ object BackupFormat {
                     isUnallocated = o.optBoolean("unallocated", false),
                     archivedAt = o.optLong("archived_at", 0L),
                     parentId = if (version >= 4 && o.has("parent_id")) o.getLong("parent_id") else null,
+                    rollover = if (version >= 5) o.optString("rollover", "reset") else "reset",
+                    rolloverNegative = version >= 5 && o.optBoolean("rollover_negative", false),
+                    rolloverTarget = if (version >= 5 && o.has("rollover_target")) o.getLong("rollover_target") else null,
+                    rolloverFrom = if (version >= 5 && o.has("rollover_from")) o.getString("rollover_from") else null,
+                    goalTargetMinor = if (version >= 5 && o.has("goal_target_minor")) o.getLong("goal_target_minor") else null,
+                    goalDeadline = if (version >= 5 && o.has("goal_deadline")) o.getString("goal_deadline") else null,
+                    goalBeforeMinor = if (version >= 5) o.optLong("goal_before_minor", 0L) else 0L,
                 )
             }
         }
@@ -270,10 +308,29 @@ object BackupFormat {
         val filters = objects("saved_filters").map { o ->
             SavedFilterEntity(o.getLong("id"), o.getString("name"), o.getString("spec"), o.optInt("sort_order", 0))
         }
+        val rollovers = if (version < 5) emptyList() else objects("rollovers").map { o ->
+            RolloverEntity(o.getLong("category_id"), o.getString("month_start"), o.getLong("amount_minor"),
+                if (o.has("target_id")) o.getLong("target_id") else null, o.getString("currency"), o.optBoolean("fixed", false))
+        }
+        val payments = ArrayList<DebtPaymentEntity>()
+        val debts = if (version < 5) emptyList() else objects("debts").map { o ->
+            val id = o.getLong("id")
+            o.getJSONArray("payments").let { a -> (0 until a.length()).map { a.getJSONObject(it) } }.forEach { p ->
+                payments += DebtPaymentEntity(p.getLong("id"), id, p.getLong("amount_minor"), p.getString("date"),
+                    if (p.has("account_id")) p.getLong("account_id") else null, p.optString("note", ""))
+            }
+            DebtEntity(
+                id = id, iOwe = o.getBoolean("i_owe"), person = o.getString("person"), amountMinor = o.getLong("amount_minor"),
+                currency = o.getString("currency"), date = o.getString("date"), dueDate = if (o.has("due_date")) o.getString("due_date") else null,
+                note = o.optString("note", ""), accountId = if (o.has("account_id")) o.getLong("account_id") else null,
+                remind = o.optBoolean("remind", true), closedAt = o.optLong("closed_at", 0L),
+            )
+        }
         return DataSnapshot(
             cats, txns, settings, accounts, groups, transfers, rates,
             tags = tags, txnTags = txnTags, rules = rules, ruleTags = ruleTags, occurrences = occurrences,
             templates = templates, templateTags = templateTags, savedFilters = filters,
+            rollovers = rollovers, debts = debts, debtPayments = payments,
         ).withDefaultAccount()
     }
 }

@@ -13,6 +13,10 @@ import app.flowi.data.db.RecurringOccurrenceEntity
 import app.flowi.data.db.RecurringRuleEntity
 import app.flowi.data.db.RuleTagEntity
 import app.flowi.data.db.SavedFilterEntity
+import app.flowi.data.db.DebtEntity
+import app.flowi.data.db.DebtPaymentEntity
+import app.flowi.data.db.RolloverEntity
+import app.flowi.data.db.toDomain
 import app.flowi.data.db.TagEntity
 import app.flowi.data.db.TemplateTagEntity
 import app.flowi.data.db.TxnTagEntity
@@ -41,6 +45,9 @@ data class DataSnapshot(
     val templates: List<QuickTemplateEntity> = emptyList(),
     val templateTags: List<TemplateTagEntity> = emptyList(),
     val savedFilters: List<SavedFilterEntity> = emptyList(),
+    val rollovers: List<RolloverEntity> = emptyList(),
+    val debts: List<DebtEntity> = emptyList(),
+    val debtPayments: List<DebtPaymentEntity> = emptyList(),
 ) {
     /** Top-level categories first, so a subcategory is inserted after its parent. */
     val categoriesInInsertOrder: List<CategoryEntity> get() = categories.sortedBy { if (it.parentId == null) 0 else 1 }
@@ -57,7 +64,7 @@ data class DataSnapshot(
             .groupBy { it.categoryId ?: 0L }
             .mapValues { (_, l) -> l.sumOf { it.amountMinor } }
 
-    /** Balance of every account in its own currency (start + in - out + transfers). */
+    /** Balance of every account in its own currency (start + in - out + transfers + debts). */
     fun balances(): Map<Long, Long> = accounts.associate { a ->
         var m = a.startingBalanceMinor
         txns.forEach { t -> if (t.accountId == a.id) m = if (t.type == TxnType.INCOME.key) Math.addExact(m, t.amountMinor) else Math.subtractExact(m, t.amountMinor) }
@@ -65,6 +72,7 @@ data class DataSnapshot(
             if (tr.toAccount == a.id) m = Math.addExact(m, tr.toAmountMinor)
             if (tr.fromAccount == a.id) m = Math.subtractExact(m, tr.fromAmountMinor)
         }
+        debts.toDomain(debtPayments).forEach { m = Math.addExact(m, it.effectOn(a.id)) }
         a.id to m
     }
 
@@ -174,6 +182,31 @@ data class DataSnapshot(
         templateTags.forEach { require(it.templateId in templateSet && it.tagId in tagSet) { "a favourite tag points nowhere" } }
         val filterIds = savedFilters.map { it.id }
         require(filterIds.all { it > 0 } && filterIds.toSet().size == filterIds.size) { "duplicate or missing saved filter ids" }
+
+        categories.forEach { c ->
+            require(c.rollover in listOf("reset", "carry", "save")) { "category ${c.id} has an unknown rollover" }
+            require((c.goalTargetMinor ?: 1) > 0 && c.goalBeforeMinor >= 0) { "category ${c.id} has an invalid goal" }
+        }
+        val rollKeys = rollovers.map { it.categoryId to it.monthStart }
+        require(rollKeys.toSet().size == rollKeys.size) { "a month is carried over twice" }
+        rollovers.forEach { r ->
+            require(r.categoryId in idSet) { "a rollover has no category" }
+            require(Currencies.isSupported(r.currency) && app.flowi.domain.budget.normalizeDate(r.monthStart) == r.monthStart) { "a rollover is invalid" }
+        }
+        val currencyOf = accounts.associate { it.id to it.currency }
+        val debtById = debts.associateBy { it.id }
+        require(debtById.size == debts.size && debts.all { it.id > 0 }) { "duplicate or missing debt ids" }
+        debts.forEach { d ->
+            require(d.amountMinor > 0 && Currencies.isSupported(d.currency)) { "debt ${d.id} has an invalid amount or currency" }
+            require(d.accountId == null || currencyOf[d.accountId] == d.currency) { "debt ${d.id} has no valid account" }
+        }
+        val payIds = debtPayments.map { it.id }
+        require(payIds.all { it > 0 } && payIds.toSet().size == payIds.size) { "duplicate or missing repayment ids" }
+        debtPayments.forEach { p ->
+            val d = requireNotNull(debtById[p.debtId]) { "repayment ${p.id} has no debt" }
+            require(p.amountMinor > 0) { "repayment ${p.id} has no amount" }
+            require(p.accountId == null || currencyOf[p.accountId] == d.currency) { "repayment ${p.id} has no valid account" }
+        }
 
         manualRates.forEach { r ->
             require(r.isManual) { "only manual rates are kept in backups" }

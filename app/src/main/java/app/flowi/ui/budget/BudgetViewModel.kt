@@ -62,6 +62,14 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import app.flowi.data.repository.DebtInput
+import app.flowi.domain.plan.CategoryPlan
+import app.flowi.domain.plan.Debt
+import app.flowi.domain.plan.DebtPayment
+import app.flowi.domain.plan.Planning
+import app.flowi.domain.plan.RolloverMode
+import app.flowi.ui.plan.PlanUiState
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
 /** What the Budget (home) screen shows for the chosen period. */
@@ -301,6 +309,44 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
         if (c.recurring.skip(id)) _undo.emit(UndoAction.OccurrenceSkipped(id))
     }
 
+    // ── Planning ──
+
+    /** Safe to spend, forecast, goals and debt totals of the current budget month. */
+    val plan: StateFlow<PlanUiState?> = combine(
+        combine(data, inMain, converter) { d, m, conv -> Triple(d, m.data, conv) }, settings,
+        combine(rules, pending, c.recurring.observeEntryIds()) { r, p, ids -> Triple(r, p, ids) },
+    ) { (d, main, conv), s, (rules, waiting, made) ->
+        val today = LocalDate.now(c.clock)
+        val filter = PeriodFilter(BudgetPeriod.MONTH, s.monthResetDay, today)
+        val month = BudgetCalculator.summarize(main, filter)
+        val upcoming = Planning.upcoming(rules, waiting.map { it.date to it.rule }, d, conv, filter, today)
+        val debts = Planning.debtTotals(d.debts, conv)
+        PlanUiState(
+            safe = Planning.safeToSpend(month, filter, today, Planning.ofSpending(upcoming, d)),
+            forecast = Planning.forecast(main, month, filter, today, upcoming, made),
+            goals = d.active.mapNotNull { cat -> Planning.goal(cat, main, s.monthResetDay, today)?.let { cat.id to it } }.toMap(),
+            debts = debts, missingRate = upcoming.missingRate || debts.missingRate.isNotEmpty(),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    init {
+        // late entries and changed settings change what the last month left over
+        viewModelScope.launch {
+            combine(data, settings, rates) { d, _, _ -> d }.collectLatest { d ->
+                if (d.active.none { it.plan.rollover != RolloverMode.RESET }) return@collectLatest
+                delay(300)
+                runCatching { c.plan.updateRollovers() }
+            }
+        }
+    }
+
+    fun saveDebt(id: Long?, input: DebtInput, onResult: (Boolean) -> Unit) = viewModelScope.launch { onResult(c.plan.saveDebt(id, input) != null) }
+    fun addDebtPayment(debtId: Long, amount: Money, date: String, accountId: Long?, onResult: (Boolean) -> Unit) =
+        viewModelScope.launch { onResult(c.plan.addPayment(debtId, amount, date, accountId) != null) }
+    fun setDebtClosed(id: Long, closed: Boolean) = viewModelScope.launch { c.plan.setClosed(id, closed) }
+    fun deleteDebt(id: Long) = viewModelScope.launch { c.plan.deleteDebt(id)?.let { _undo.emit(UndoAction.DebtRemoved(it)) } }
+    fun deleteDebtPayment(id: Long) = viewModelScope.launch { c.plan.deletePayment(id)?.let { _undo.emit(UndoAction.PaymentRemoved(it)) } }
+
     // ── Delete with undo ──
 
     private val _undo = MutableSharedFlow<UndoAction>(extraBufferCapacity = 4)
@@ -325,9 +371,9 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     fun saveCategory(
         editId: Long?, name: String, mode: CategoryMode, valueBps: Int, fixed: Money,
-        overdraft: Boolean, kind: CategoryKind, parentId: Long? = null, onResult: (SaveCategoryResult) -> Unit = {},
+        overdraft: Boolean, kind: CategoryKind, parentId: Long? = null, planning: CategoryPlan? = null, onResult: (SaveCategoryResult) -> Unit = {},
     ) = viewModelScope.launch {
-        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind, parentId))
+        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind, parentId, planning))
     }
 
     fun deleteCategory(id: Long, children: ChildrenAction = ChildrenAction.TOGETHER) = viewModelScope.launch {
@@ -346,6 +392,8 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
             is UndoAction.FilterRemoved -> c.savedFilters.restore(action.row)
             is UndoAction.TagRemoved -> c.tags.restore(action.removal)
             is UndoAction.RuleRemoved -> c.recurring.restore(action.deletion)
+            is UndoAction.DebtRemoved -> c.plan.restoreDebt(action.debt)
+            is UndoAction.PaymentRemoved -> c.plan.restorePayment(action.payment)
             is UndoAction.OccurrenceSkipped -> c.recurring.unskip(action.occurrenceId)
         }
         if (!ok) _undoFailed.emit(Unit)
@@ -395,6 +443,14 @@ sealed interface UndoAction {
 
     data class RuleRemoved(val deletion: RuleDeletion) : UndoAction {
         override val messageKey get() = "deleted_rule"
+    }
+
+    data class DebtRemoved(val debt: Debt) : UndoAction {
+        override val messageKey get() = "deleted_debt"
+    }
+
+    data class PaymentRemoved(val payment: DebtPayment) : UndoAction {
+        override val messageKey get() = "deleted_payment"
     }
 
     data class OccurrenceSkipped(val occurrenceId: Long) : UndoAction {
