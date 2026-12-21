@@ -5,7 +5,7 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha08 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha09 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
