@@ -15,8 +15,8 @@ android {
         applicationId = "app.flowi"
         minSdk = 26
         targetSdk = 35
-        versionCode = 105
-        versionName = "1.0.0-alpha06"
+        versionCode = 106
+        versionName = "1.0.0-alpha07"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }

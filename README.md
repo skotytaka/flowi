@@ -5,7 +5,7 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha06 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha07 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
@@ -55,9 +55,14 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Configurable month reset day (the budget month can start on any day)
 - Full history of income, expenses and transfers with search (notes, descriptions, places), filters by amount, date, account, category and tag, totals of the result, and saved filters
 - Totals per tag
+- This budget month against the last one (counted up to the same day), in total and per category, and income and spending of the last 6 months
+- Worth knowing, worked out on the phone: the biggest categories, unusually high expenses, recurring payments that went up, the longest time without spending
 
-**AI analysis (optional)**
+**AI (optional)**
 - Sends a summary of the budget to Gemini, ChatGPT or Claude and shows the analysis in the app language
+- Type or say an entry ("coffee 3.50 yesterday"): read on the phone without internet, or by the AI provider. You check and correct every entry before it is saved
+- Scan a receipt: the AI provider suggests one entry per category; Flowi warns when they do not add up to the total. The picture is made smaller, loses its location and camera data, and is deleted unless you attach it
+- Before the first text and the first picture go to a provider, Flowi says what is sent: the text or picture and the names of your categories, accounts and tags, but no balances, amounts or history
 - Uses your own API key, stored only on the phone and encrypted with an Android Keystore key; nothing is sent without confirmation
 
 **Storage and backup**
@@ -113,7 +118,10 @@ app/src/main/java/app/flowi/
   data/crypto/          Keystore secrets, encrypted backup files
   data/security/        app lock: PIN hashing, wrong-PIN waits, fingerprint key, reset
   data/legacy/          0.9.x import: parsing, planning, verification report
-  data/ai/              AI analysis providers
+  data/ai/              AI providers: requests, answers, reading entries
+  domain/smart/         entries from text without internet, checks of AI answers
+  domain/insight/       month comparison, trend, unusual expenses, streaks
+  ui/smart/             type, say or scan an entry and the review list
   domain/recurring/     recurring dates and rules (pure Kotlin)
   domain/search/        history filters
   ui/lock/              lock screen, PIN keypad and dialogs, fingerprint prompt

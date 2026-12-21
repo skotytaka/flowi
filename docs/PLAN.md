@@ -27,7 +27,8 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 | 3 Accounts and multiple currencies | Done, awaiting the owner's manual check | 1.0.0-alpha04 (versionCode 103) |
 | 4 Everyday tracking | Done, awaiting the owner's manual check | 1.0.0-alpha05 (versionCode 104) |
 | 5 Planning | Done, awaiting the owner's manual check | 1.0.0-alpha06 (versionCode 105) |
-| 6 and 7 | Next, without stopping in between (owner, 21 Dec 2026) | |
+| 6 Insights and AI | Done, awaiting the owner's manual check | 1.0.0-alpha07 (versionCode 106) |
+| 7 Convenience and polish | In progress | |
 
 **1b notes.** Room schema stays v1 (no migration needed; alpha01 data is kept as is). Item 2's planned "export old data" button is on a screen shown instead of the app when the `jb_v3` move fails; the app no longer runs on the old data in that case. Charts keep a left-to-right axis in Arabic. Amount fields also accept a comma as decimal separator. Desugaring (item 9) was dropped by decision 7.
 
@@ -40,6 +41,8 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 **2 notes.** Lock settings, the PIN record and the wrong-PIN state live in their own SharedPreferences file (`flowi_security`), outside the database, so they are read before anything else and never travel in backups. The PBKDF2 iteration count is measured on the phone when the PIN is set (about 250 ms, between 50,000 and 2,000,000) and stored with it. A fingerprint unlock also clears the wrong-PIN count. While locked, the app's screens are not composed, so their unsaved state (open dialog, current tab) is reset. The lock timer pause for system screens covers every `ActivityResultLauncher` (via `rememberLockAwareLauncher`) and the biometric prompt; opening the GitHub link in About is not paused. On Android 8.0/8.1 the theme is AppCompat-based because the androidx.biometric fingerprint dialog needs it there. "Hide amounts" does not mask the AI analysis text or amounts being typed into fields.
 
 ---
+
+**6 notes.** No schema change. Models: `gemini-3.5-flash-lite` (the old `gemini-2.0-flash` was shut down in June 2026), `gpt-6-luna` (`gpt-4o-mini` ends in January 2027), `claude-haiku-5-5`; still plain HTTP without a library. The JSON schema has no names in it, because providers may keep a schema longer than a message; names are only in the prompt. Every value from a provider is checked against the user's own data: unknown categories, accounts and tags are dropped, an entry without a usable amount is left out. Speech opens the phone's own speech dialog (`ACTION_RECOGNIZE_SPEECH`, offline preferred) instead of `SpeechRecognizer`, which would need the microphone permission. Consent is stored per provider, separately for text and pictures, and is not exported. When the provider cannot be reached, text is read on the phone. Review follows the same overdraft rule as the entry dialogs. The comparison counts both months up to the same day; MAD counts as at least 5 % of the median, minimum history 8 expenses in a year.
 
 ## 1. Current architecture (0.9.7)
 
@@ -161,7 +164,7 @@ Recurring rules (daily, weekly, monthly on day N with short-month clamping, year
 ### Phase 5: Planning (done)
 Rollover per category (carry over, move to a savings category, reset; optional negative carry), computed at each reset-day boundary and stored as `rollover_entry` rows so history is reproducible. Safe to spend per day = remaining ÷ days left to the next reset day (including today). Savings goals with target, deadline, progress and "per month needed". Debts and loans with partial repayments, optional account link and reminder, owed/owe totals in the main currency. Month forecast = spent so far + (average daily spend × days left) + upcoming recurring payments, per category and overall.
 
-### Phase 6: Insights and AI
+### Phase 6: Insights and AI (done)
 Natural-language entry (text and `SpeechRecognizer`, on-device on API 31+ when available) → provider via `Ai.kt` with only category, account, currency and tag names, today and main currency → strict JSON schema, validated → review screen, never auto-saved. First-use consent screen naming the provider and data. Local fallback parser (amount, category name match, today/yesterday). Receipt scan: downscale to about 1600 px, re-encode as JPEG (drops EXIF), send only to providers that accept images, draft (possibly split) transactions, delete the temp image unless attached. Month-vs-month comparison and a 6-month trend respecting the reset day. Offline insights: biggest categories, unusual expenses (amount > median + 3 × MAD for that category, with a minimum history), longest no-spend streak, recurring payments whose amount went up.
 
 ### Phase 7: Convenience and polish
