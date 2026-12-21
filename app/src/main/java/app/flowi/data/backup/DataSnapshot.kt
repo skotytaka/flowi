@@ -21,6 +21,7 @@ import app.flowi.data.db.TagEntity
 import app.flowi.data.db.TemplateTagEntity
 import app.flowi.data.db.TxnTagEntity
 import app.flowi.domain.currency.Currencies
+import app.flowi.domain.model.Money
 import app.flowi.domain.model.TxnType
 
 /**
@@ -116,6 +117,11 @@ data class DataSnapshot(
             require(a.groupId == null || a.groupId in groupIds) { "account ${a.id} is in a missing group" }
         }
         val accountSet = accountIds.toSet()
+        // one absurd amount would make every sum overflow
+        val amounts = txns.map { it.amountMinor } + accounts.map { it.startingBalanceMinor } + transfers.flatMap { listOf(it.fromAmountMinor, it.toAmountMinor) } +
+            categories.mapNotNull { it.valueMinor } + categories.mapNotNull { it.goalTargetMinor } + categories.map { it.goalBeforeMinor } +
+            rules.map { it.amountMinor } + templates.mapNotNull { it.amountMinor } + debts.map { it.amountMinor } + debtPayments.map { it.amountMinor }
+        require(amounts.all { Money.inRange(it) }) { "an amount is too large" }
 
         val idSet = ids.toSet()
         txns.forEach { t ->

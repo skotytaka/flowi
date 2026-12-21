@@ -34,12 +34,19 @@ value class Money(val minor: Long) : Comparable<Money> {
     companion object {
         val ZERO = Money(0L)
 
+        /** The largest amount one entry can have: 999,999,999,999.99. Keeps every sum far from overflowing. */
+        const val MAX_MINOR = 99_999_999_999_999L
+
+        /** False for amounts beyond [MAX_MINOR], in either direction. */
+        fun inRange(minor: Long): Boolean = minor in -MAX_MINOR..MAX_MINOR
+
         fun sum(items: Iterable<Money>): Money = items.fold(ZERO) { a, b -> a + b }
 
         /**
          * Parse user input. Accepts "12", "12.5", "12,50" (comma as decimal
          * separator) and surrounding spaces. More than two decimals are
-         * rounded half up. Returns null for anything that is not a number.
+         * rounded half up. Returns null for anything that is not a number
+         * or is larger than [MAX_MINOR].
          */
         fun parse(text: String): Money? {
             val s = text.trim().replace(',', '.')
@@ -48,7 +55,7 @@ value class Money(val minor: Long) : Comparable<Money> {
             val bd = s.toBigDecimalOrNull() ?: return null
             return runCatching {
                 Money(bd.setScale(2, RoundingMode.HALF_UP).movePointRight(2).longValueExact())
-            }.getOrNull()
+            }.getOrNull()?.takeIf { inRange(it.minor) }
         }
     }
 }
@@ -73,7 +80,4 @@ object Percent {
 
     /** 3350 → "33.5", 5000 → "50". */
     fun format(bps: Int): String = BigDecimal.valueOf(bps.toLong(), 2).stripTrailingZeros().toPlainString()
-
-    /** Integer part of the percent, as 0.9.7 showed it on category cards ("33%"). */
-    fun formatWhole(bps: Int): String = (bps / 100).toString()
 }

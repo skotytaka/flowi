@@ -84,7 +84,7 @@ object CsvImport {
         return runCatching {
             val m = BigDecimal(digits.replace(decimal, '.').trimEnd('.').ifEmpty { "0" }).setScale(2, java.math.RoundingMode.HALF_UP).movePointRight(2).longValueExact()
             Money(if (negative) -m else m)
-        }.getOrNull()
+        }.getOrNull()?.takeIf { Money.inRange(it.minor) }
     }
 
     /** ',' or '.', from where the last one or two digits are cut off. */

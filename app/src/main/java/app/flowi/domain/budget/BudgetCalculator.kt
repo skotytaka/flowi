@@ -8,6 +8,7 @@ import app.flowi.domain.model.Percent
 import app.flowi.domain.model.Txn
 import app.flowi.domain.model.sumMoney
 import java.math.BigDecimal
+import java.math.BigInteger
 import java.math.RoundingMode
 
 /**
@@ -35,6 +36,12 @@ object BudgetCalculator {
     fun divide12(amount: Money): Money =
         Money(BigDecimal.valueOf(amount.minor).divide(BigDecimal.valueOf(12), 0, RoundingMode.HALF_UP).longValueExact())
 
+    /** [bps] of [amount], cut to whole cents, and what was cut off. Exact for any amount. */
+    private fun percentOf(amount: Money, bps: Long): Pair<Long, Long> {
+        val parts = BigInteger.valueOf(amount.minor).multiply(BigInteger.valueOf(bps)).divideAndRemainder(BigInteger.valueOf(Percent.FULL_BPS.toLong()))
+        return parts[0].toLong() to parts[1].toLong()
+    }
+
     /**
      * Allocate [income] over the active categories for [period].
      * [categories] may contain archived and Unallocated rows; they are skipped.
@@ -51,12 +58,12 @@ object BudgetCalculator {
         val floors = LongArray(pct.size)
         val remainders = LongArray(pct.size)
         pct.forEachIndexed { i, c ->
-            val exact = Math.multiplyExact(base.minor, c.valueBps.toLong())
-            floors[i] = exact / Percent.FULL_BPS
-            remainders[i] = exact % Percent.FULL_BPS
+            val (share, rest) = percentOf(base, c.valueBps.toLong())
+            floors[i] = share
+            remainders[i] = rest
         }
         val sumBps = pct.sumOf { it.valueBps.toLong() }
-        val pctTotal = Math.multiplyExact(base.minor, sumBps) / Percent.FULL_BPS
+        val pctTotal = percentOf(base, sumBps).first
         var leftover = pctTotal - floors.sum()
         // Largest remainder first; ties keep the user's order (stable sort)
         val order = pct.indices.sortedByDescending { remainders[it] }
