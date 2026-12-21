@@ -7,9 +7,10 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.picture
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
@@ -52,7 +53,8 @@ fun CategoryPicker(
         OutlinedTextField(
             value = if (selected == null && noneLabel != null) noneLabel else catPath(data, selected, tr), onValueChange = {},
             label = { Text(label) }, readOnly = true, singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
-            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) }, modifier = Modifier.fillMaxWidth()
+            leadingIcon = data.category(selected)?.let { c -> { Icon(c.picture, null, tint = th.accent, modifier = Modifier.size(22.dp)) } },
+            trailingIcon = { Icon(FlowiIcons.Down, null, tint = th.fg) }, modifier = Modifier.fillMaxWidth()
         )
         // the whole field opens the list, not only the small arrow
         FieldOpener(label, if (selected == null && noneLabel != null) noneLabel else catPath(data, selected, tr)) { open = true }
@@ -60,7 +62,8 @@ fun CategoryPicker(
             if (noneLabel != null) DropdownMenuItem(text = { Text(noneLabel, color = th.fg.copy(alpha = 0.7f)) }, onClick = { onPick(null); open = false })
             options.forEach { c ->
                 DropdownMenuItem(
-                    text = { Text(catDisplay(c, tr), color = th.fg, modifier = Modifier.padding(start = if (c.isChild) 16.dp else 0.dp)) },
+                    leadingIcon = { Icon(c.picture, null, tint = th.accent, modifier = Modifier.padding(start = if (c.isChild) 16.dp else 0.dp).size(20.dp)) },
+                    text = { Text(catDisplay(c, tr), color = th.fg) },
                     onClick = { onPick(c.id); open = false }
                 )
             }

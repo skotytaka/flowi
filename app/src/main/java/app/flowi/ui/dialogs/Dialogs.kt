@@ -54,8 +54,15 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.IconBadge
+import app.flowi.ui.icons.IconGrid
+import app.flowi.ui.icons.kPickIcons
+import app.flowi.ui.icons.picture
+import app.flowi.domain.model.IconGuess
+import app.flowi.ui.entry.EntryDialog
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.*
 import app.flowi.ui.components.AlertDialog
 import app.flowi.ui.components.CheckRow
@@ -132,62 +139,7 @@ fun IncomeDialog(
     /** Instead of adding the income: hand the entered values back (e.g. confirm a recurring date). */
     onSubmit: ((EntryDraft) -> Unit)? = null,
     onDismiss: () -> Unit,
-) {
-    var source    by remember { mutableStateOf(draft?.text ?: "") }
-    var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
-    var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
-    var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
-    var amountError by remember { mutableStateOf(false) }
-    val data by vm.data.collectAsState()
-    var account by rememberEntryAccount(vm, draft?.accountId)
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title  = { Text(title ?: t(tr,"add_income"), color = th.fg, fontWeight = FontWeight.Bold) },
-        text   = {
-            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                AccountPicker(data, account, th, tr) { account = it }
-                OutlinedTextField(
-                    value = amountStr, onValueChange = { amountStr = it; amountError = false }, isError = amountError,
-                    label  = { Text(t(tr,"income_amount")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true, colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp),
-                    trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
-                )
-                AmountError(amountError, tr)
-                OutlinedTextField(
-                    value = source, onValueChange = { source = it },
-                    label = { Text(t(tr,"income_source")) },
-                    singleLine = true, colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                DateField(
-                    value = dateStr, label = t(tr,"date"),
-                    langCode = lang, th = th, tr = tr
-                ) { dateStr = it }
-                EntryExtrasFields(extras, vm, lang, th, tr, favourite = {
-                    QuickTemplate(0, TxnType.INCOME, Money.parse(amountStr), null, account, source, extras.tags)
-                }) { extras = it }
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = {
-                val amt = Money.parse(amountStr) ?: Money.ZERO
-                if (!amt.isPositive) { amountError = true; return@TextButton }
-                if (onSubmit != null) {
-                    onSubmit((draft ?: EntryDraft()).copy(type = TxnType.INCOME, amount = amt, categoryId = null,
-                        accountId = account, text = source, date = dateStr).with(extras))
-                } else vm.addIncome(source, amt, dateStr, account, extras)  // "" = today
-                onDismiss()
-            }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton  = {
-            TextButton(onClick = onDismiss) { Text(t(tr,"cancel"), color = th.fg.copy(alpha = 0.6f)) }
-        },
-        containerColor = th.cardBg,
-        shape          = RoundedCornerShape(24.dp)
-    )
-}
+) = EntryDialog(vm, lang, tr, th, "", income = true, switchable = false, draft = draft, title = title, onSubmit = onSubmit, onDismiss = onDismiss)
 
 /** Create a category, or edit [existing]. */
 @Composable
@@ -215,6 +167,8 @@ fun CategoryDialog(
     var mode      by remember { mutableStateOf(existing?.mode?.key ?: "percentage") }
     var overdraft by remember { mutableStateOf(existing?.overdraft ?: false) }
     var kind      by remember { mutableStateOf(existing?.kind?.key ?: "spending") }   // v0.9.2
+    var icon      by remember { mutableStateOf(existing?.icon ?: "") }                // "" = by the name
+    var picking   by remember { mutableStateOf(false) }
     var pctError  by remember { mutableStateOf(false) }                           // v0.9.5
     var shakeTick by remember { mutableIntStateOf(0) }                             // v0.9.6
     var parent    by remember { mutableStateOf(existing?.parentId ?: initialParent) }
@@ -241,12 +195,21 @@ fun CategoryDialog(
                 Modifier.shakeOnTrigger(shakeTick).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                OutlinedTextField(
-                    value = name, onValueChange = { name = it; saveError = null },
-                    label = { Text(t(tr,"category_name")) },
-                    singleLine = true, colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp)
-                )
+                val automatic = kPickIcons[IconGuess.of(name, CategoryKind.of(kind))] ?: FlowiIcons.Tag
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    IconBadge(
+                        kPickIcons[icon] ?: automatic, th.accent, size = 48.dp,
+                        modifier = Modifier.clip(CircleShape).clickable(role = Role.Button) { picking = !picking }
+                            .semantics { contentDescription = t(tr, "account_icon") }
+                    )
+                    OutlinedTextField(
+                        value = name, onValueChange = { name = it; saveError = null },
+                        label = { Text(t(tr,"category_name")) },
+                        singleLine = true, colors = otfColors(th),
+                        shape = RoundedCornerShape(12.dp), modifier = Modifier.weight(1f)
+                    )
+                }
+                if (picking) IconGrid(icon, th.accent, th, tr, automatic = automatic) { icon = it; picking = false }
                 saveError?.let { Text(t(tr, it), fontSize = 11.sp, color = kBad) }
                 if (!hasChildren && parents.isNotEmpty()) {
                     CategoryPicker(data, parent, parents, th, tr, label = t(tr, "parent_category"), noneLabel = t(tr, "parent_none")) { parent = it }
@@ -310,8 +273,13 @@ fun CategoryDialog(
                     val children = data.children(existing.id)
                     if (children.isNotEmpty()) Text(t(tr, "subcategories"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                     children.forEach { ch ->
-                        Text(ch.name, color = th.fg, fontSize = 14.sp, modifier = Modifier.fillMaxWidth()
-                            .clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = t(tr, "edit")) { childDialog = ch }.padding(horizontal = 6.dp, vertical = 10.dp))
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(onClickLabel = t(tr, "edit")) { childDialog = ch }.padding(horizontal = 6.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Icon(ch.picture, null, tint = th.fg.copy(alpha = 0.6f), modifier = Modifier.size(18.dp))
+                            Text(ch.name, color = th.fg, fontSize = 14.sp)
+                        }
                     }
                     TextButton(onClick = { addChild = true }) { Text("+ " + t(tr, "add_subcategory"), color = th.accent) }
                 }
@@ -335,7 +303,7 @@ fun CategoryDialog(
                 }
                 val plan = planning.toPlan(CategoryKind.of(kind))
                 if (parent == null && plan == null) { saveError = "goal_invalid"; return@TextButton }
-                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind), parent, plan) { res ->
+                vm.saveCategory(existing?.id, name, m, bps, fixed, overdraft, CategoryKind.of(kind), parent, plan, icon) { res ->
                     when (res) {
                         SaveCategoryResult.SAVED -> onDismiss()
                         SaveCategoryResult.DUPLICATE_NAME -> saveError = "category_name_taken"
@@ -357,8 +325,7 @@ fun CategoryDialog(
 
 /**
  * Record an expense. With [fixedTarget] the category is locked (spend button on
- * a category card); with null the user picks a category (quick-add FAB).
- * The preselected category is the TOP one of the user's own list order.
+ * a category card); with null the user picks a category (favourites, recurring).
  */
 @Composable
 fun SpendDialog(
@@ -375,110 +342,7 @@ fun SpendDialog(
     /** Instead of adding the expense: hand the entered values back (e.g. confirm a recurring date). */
     onSubmit: ((EntryDraft) -> Unit)? = null,
     onDismiss: () -> Unit
-) {
-    val data by vm.data.collectAsState()
-    val options = remember { spendOptions(vm) }
-    val prefilled = draft?.categoryId?.takeIf { id -> data.category(id)?.let { !it.isArchived } == true }
-    if (fixedTarget == null && prefilled == null && options.isEmpty()) { LaunchedEffect(Unit) { onDismiss() }; return }
-    var target    by remember { mutableStateOf(fixedTarget ?: prefilled ?: options.first().id) }
-    var amountStr by remember { mutableStateOf(draft?.amount?.toInputString() ?: "") }
-    var desc      by remember { mutableStateOf(draft?.text ?: "") }
-    var dateStr   by remember { mutableStateOf(draft?.date ?: "") }          // "" = today
-    var extras    by remember { mutableStateOf(draft?.extras ?: EntryExtras()) }
-    var shakeTick by remember { mutableIntStateOf(0) }        // v0.9.6
-    var amountError by remember { mutableStateOf(false) }
-    val haptic = LocalHapticFeedback.current
-    var account by rememberEntryAccount(vm, draft?.accountId)
-
-    // v0.9.6: live remaining + overdraft status for the chosen category
-    val remaining = remember(data, target, period) { vm.summary(period).remaining(target) }
-    val amtVal    = Money.parse(amountStr) ?: Money.ZERO
-    val odOn      = data.budgetCategory(target)?.let { !it.isUnallocated && it.overdraft } ?: false
-    // budgets are in the main currency: compare the amount converted at the entry date's rate
-    val amtMain   = vm.toMain(amtVal, account, dateStr)
-    val status    = if (amtMain == null) 0 else BudgetCalculator.spendStatus(remaining, amtMain, odOn)
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title  = {
-            Text(
-                title ?: "${t(tr,"spend_from")}: ${catPath(data, target, tr)}",
-                color = th.fg, fontWeight = FontWeight.Bold
-            )
-        },
-        text   = {
-            Column(
-                Modifier.shakeOnTrigger(shakeTick).verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                // Category picker — only for quick-add
-                if (fixedTarget == null) CategoryPicker(data, target, options, th, tr) { target = it ?: target }
-                // Info chip: remaining money, colored by overdraft status
-                Box(
-                    Modifier
-                        .background(spendStatusColor(status, th).copy(alpha = 0.1f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                ) {
-                    Text(
-                        "${t(tr,"remaining")}: ${remaining.shown(sym)}",
-                        fontSize = 12.sp,
-                        color    = spendStatusColor(status, th),
-                        fontWeight = FontWeight.Medium
-                    )
-                }
-                AccountPicker(data, account, th, tr) { account = it }
-                OutlinedTextField(
-                    value = amountStr, onValueChange = { amountStr = it; amountError = false },
-                    label = { Text(t(tr,"amount")) },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                    singleLine = true, colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp),
-                    isError = status == 2 || amountError,
-                    trailingIcon = { CurrencyTag(data.account(account)?.currency, th) }
-                )
-                AmountError(amountError, tr)
-                when (status) {
-                    2 -> Text(t(tr,"over_error"), fontSize = 11.sp, color = kBad)
-                    1 -> Text(t(tr,"over_warn"), fontSize = 11.sp, color = kWarn)
-                }
-                InMainLine(vm, account, amtVal, amtMain, sym, tr, th)
-                OutlinedTextField(
-                    value = desc, onValueChange = { desc = it },
-                    label = { Text(t(tr,"description")) },
-                    singleLine = true, colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp)
-                )
-                DateField(
-                    value = dateStr, label = t(tr,"date"),
-                    langCode = lang, th = th, tr = tr
-                ) { dateStr = it }
-                EntryExtrasFields(extras, vm, lang, th, tr, favourite = {
-                    QuickTemplate(0, TxnType.EXPENSE, Money.parse(amountStr), target, account, desc, extras.tags)
-                }) { extras = it }
-            }
-        },
-        confirmButton  = {
-            TextButton(onClick = {
-                if (status == 2) {                   // overdraft off — not enough left
-                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    shakeTick++          // no-no
-                    return@TextButton
-                }
-                if (!amtVal.isPositive) { amountError = true; return@TextButton }
-                if (onSubmit != null) {
-                    onSubmit((draft ?: EntryDraft()).copy(type = TxnType.EXPENSE, amount = amtVal, categoryId = target,
-                        accountId = account, text = desc, date = dateStr).with(extras))
-                } else vm.addExpense(target, amtVal, desc, dateStr, account, extras)
-                onDismiss()
-            }) { Text(t(tr,"ok"), color = th.accent, fontWeight = FontWeight.SemiBold) }
-        },
-        dismissButton  = {
-            TextButton(onClick = onDismiss) { Text(t(tr,"cancel"), color = th.fg.copy(alpha = 0.6f)) }
-        },
-        containerColor = th.cardBg,
-        shape          = RoundedCornerShape(24.dp)
-    )
-}
+) = EntryDialog(vm, lang, tr, th, sym, switchable = false, fixedTarget = fixedTarget, period = period, draft = draft, title = title, onSubmit = onSubmit, onDismiss = onDismiss)
 
 @Composable
 fun EditExpenseDialog(
@@ -664,7 +528,7 @@ fun ConfirmDialog(message: String, tr: Map<String, String>, th: AppThemeData, on
  * v0.9.3: split one purchase across several categories. Each part has its own
  * category + amount; description and date are shared; the total is computed
  * live so the user always sees what the parts add up to. Every part is stored
- * as a normal expense carrying a common splitId (marked ⇄ in History).
+ * as a normal expense carrying a common splitId (marked in History).
  */
 @Composable
 fun SplitExpenseDialog(
@@ -742,13 +606,14 @@ fun SplitExpenseDialog(
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment     = Alignment.CenterVertically
                             ) {
+                                data.category(part.first)?.let { Icon(it.picture, null, tint = th.accent, modifier = Modifier.padding(end = 8.dp).size(18.dp)) }
                                 Text(
                                     catPath(data, part.first, tr),
                                     color = th.fg, fontSize = 13.sp,
                                     maxLines = 1, overflow = TextOverflow.Ellipsis,
                                     modifier = Modifier.weight(1f)
                                 )
-                                Icon(Icons.Default.ArrowDropDown, null, tint = th.fg, modifier = Modifier.size(18.dp))
+                                Icon(FlowiIcons.Down, null, tint = th.fg, modifier = Modifier.size(18.dp))
                             }
                             DropdownMenu(
                                 expanded         = menuFor == i,
@@ -757,6 +622,7 @@ fun SplitExpenseDialog(
                             ) {
                                 options.forEach { cat ->
                                     DropdownMenuItem(
+                                        leadingIcon = { Icon(cat.picture, null, tint = th.accent, modifier = Modifier.size(20.dp)) },
                                         text    = { Text(catPath(data, cat.id, tr), color = th.fg) },
                                         onClick = { parts[i] = cat.id to parts[i].second; menuFor = null }
                                     )
@@ -791,7 +657,7 @@ fun SplitExpenseDialog(
                                     .clickable(role = Role.Button) { parts.removeAt(i) }
                                     .clearAndSetSemantics { contentDescription = "${t(tr, "delete")}: ${catPath(data, part.first, tr)}"; role = Role.Button; onClick { parts.removeAt(i); true } },
                                 contentAlignment = Alignment.Center
-                            ) { Text("×", color = kBad, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                            ) { Icon(FlowiIcons.Close, null, tint = kBad, modifier = Modifier.size(16.dp)) }
                         }
                     }
                     when (statusByCat[part.first] ?: 0) {

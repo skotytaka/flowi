@@ -1,5 +1,6 @@
 package app.flowi.ui.settings
 
+import app.flowi.ui.icons.FlowiIcons
 import android.Manifest
 import android.content.Intent
 import android.os.Build
@@ -59,7 +60,7 @@ fun NotificationsSection(vm: SettingsViewModel, th: AppThemeData, tr: Map<String
     }
 
     AccordionSection(
-        title = t(tr, "notifications"),
+        icon = FlowiIcons.Bell, title = t(tr, "notifications"),
         subtitle = t(tr, if (p.anyOn) "notif_on" else "notif_off"),
         expanded = expanded, th = th, onToggle = { expanded = !expanded }
     ) {

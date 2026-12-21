@@ -23,7 +23,7 @@ import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
-import app.flowi.ui.theme.kChartColors
+import app.flowi.ui.theme.shades
 import app.flowi.ui.theme.kGood
 import app.flowi.ui.theme.kWarn
 import java.time.LocalDate
@@ -67,14 +67,8 @@ import androidx.compose.foundation.lazy.LazyListItemInfo
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Info
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.IconBadge
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -226,7 +220,7 @@ fun EmptyState(text: String, th: AppThemeData, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Icon(Icons.Default.Info, null, Modifier.size(38.dp), tint = th.fg.copy(alpha = 0.18f))
+        Icon(FlowiIcons.Empty, null, Modifier.size(38.dp), tint = th.fg.copy(alpha = 0.18f))
         Text(text, color = th.fg.copy(alpha = 0.4f), fontSize = 14.sp)
     }
 }
@@ -254,6 +248,10 @@ fun CategoryCard(
     carried: Money = Money.ZERO,
     /** The savings goal. */
     goal: (@Composable () -> Unit)? = null,
+    icon: ImageVector = FlowiIcons.Tag,
+    /** Money set aside, not spent: marked with a small sign when [icon] does not say it. */
+    saving: Boolean = false,
+    childIcon: (Long) -> ImageVector? = { null },
     modifier: Modifier = Modifier
 ) {
     val rem        = alloc + carried - spent
@@ -283,6 +281,7 @@ fun CategoryCard(
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
 
             Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBadge(icon, th.accent, Modifier.padding(end = 12.dp))
                 Column(Modifier.weight(1f)) {
                     Text(
                         name,
@@ -292,11 +291,14 @@ fun CategoryCard(
                         maxLines   = 1,
                         overflow   = TextOverflow.Ellipsis
                     )
-                    Text(
-                        "[$modeStr] · ${t(tr,"allocated")}: ${alloc.shown(sym)}",
-                        fontSize = 11.sp,
-                        color    = th.fg.copy(alpha = 0.45f)
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        if (saving && icon != FlowiIcons.Savings) Icon(FlowiIcons.Savings, t(tr, "kind_saving"), tint = th.fg.copy(alpha = 0.55f), modifier = Modifier.size(14.dp))
+                        Text(
+                            "$modeStr · ${t(tr,"allocated")}: ${alloc.shown(sym)}",
+                            fontSize = 11.sp,
+                            color    = th.fg.copy(alpha = 0.55f)
+                        )
+                    }
                     if (!carried.isZero) Text(
                         t(tr, if (carried.isPositive) "carried_in" else "carried_out").replace("{amount}", carried.shown(sym)),
                         fontSize = 11.sp, color = if (carried.isPositive) kGood else kWarn
@@ -304,7 +306,7 @@ fun CategoryCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 SmallActionBox(bg = th.accent, onClick = onSpend) {
-                    Icon(Icons.Default.Add, "${t(tr, "add_expense")}: $name", tint = th.bg, modifier = Modifier.size(18.dp))
+                    Icon(FlowiIcons.Add, "${t(tr, "add_expense")}: $name", tint = th.bg, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -348,6 +350,7 @@ fun CategoryCard(
                     Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = t(tr, "add_expense")) { onSpendChild(id) }.heightIn(min = 40.dp).padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    childIcon(id)?.let { Icon(it, null, tint = th.fg.copy(alpha = 0.55f), modifier = Modifier.padding(start = 10.dp).size(18.dp)) }
                     Text(childName, color = th.fg.copy(alpha = 0.75f), fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
                     Text(childSpent.shown(sym), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)
                 }
@@ -382,7 +385,10 @@ fun HistoryRow(
     tr: Map<String, String>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    icon: ImageVector = FlowiIcons.Tag,
+    /** One part of a split purchase. */
+    split: Boolean = false,
 ) {
     Card(
         modifier.fillMaxWidth(),
@@ -401,35 +407,29 @@ fun HistoryRow(
                 verticalAlignment     = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-            // Leading avatar with the first letter of the category / source
-            Box(
-                Modifier.clearAndSetSemantics {}.size(38.dp).background(th.accent.copy(alpha = 0.14f), CircleShape),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    title.firstOrNull()?.uppercase() ?: "?",
-                    color = th.accent, fontWeight = FontWeight.Bold, fontSize = 15.sp
-                )
-            }
+            IconBadge(icon, th.accent)
             Column(Modifier.weight(1f)) {
                 Text(
                     title, fontWeight = FontWeight.SemiBold, color = th.fg,
                     fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
                 if (large) Text(amountText, color = amountColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                Text(
-                    subtitle, color = th.fg.copy(alpha = 0.45f), fontSize = 11.sp,
-                    maxLines = 3, overflow = TextOverflow.Ellipsis
-                )
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (split) Icon(FlowiIcons.Split, t(tr, "split_expense"), tint = th.fg.copy(alpha = 0.55f), modifier = Modifier.padding(top = 1.dp).size(13.dp))
+                    Text(
+                        subtitle, color = th.fg.copy(alpha = 0.45f), fontSize = 11.sp,
+                        maxLines = 3, overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
             if (!large) Text(amountText, color = amountColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
             }
             Row(Modifier.padding(start = 2.dp)) {
                 SmallActionBox(bg = th.fg.copy(alpha = 0.07f), onClick = onEdit) {
-                    Icon(Icons.Default.Edit, "${t(tr, "edit")}: $title", tint = th.fg.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
+                    Icon(FlowiIcons.Edit, "${t(tr, "edit")}: $title", tint = th.fg.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
                 }
                 SmallActionBox(bg = kBad.copy(alpha = 0.12f), onClick = onDelete) {
-                    Icon(Icons.Default.Delete, "${t(tr, "delete")}: $title", tint = kBad, modifier = Modifier.size(15.dp))
+                    Icon(FlowiIcons.Delete, "${t(tr, "delete")}: $title", tint = kBad, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -445,6 +445,7 @@ fun AccordionSection(
     expanded: Boolean,
     th: AppThemeData,
     onToggle: () -> Unit,
+    icon: ImageVector? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Card(
@@ -459,17 +460,18 @@ fun AccordionSection(
                     .clickable(role = Role.Button, onClick = onToggle)
                     .semantics { if (expanded) collapse { onToggle(); true } else expand { onToggle(); true } }
                     .padding(16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalAlignment     = Alignment.CenterVertically
             ) {
-                Column {
+                if (icon != null) IconBadge(icon, th.accent)
+                Column(Modifier.weight(1f)) {
                     Text(title, fontWeight = FontWeight.SemiBold, color = th.fg, fontSize = 15.sp)
                     Spacer(Modifier.height(2.dp))
-                    Text(subtitle, fontSize = 13.sp, color = th.accent)
+                    Text(subtitle, fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                 }
                 val rot by animateFloatAsState(if (expanded) 180f else 0f, tween(250), label = "arrowRot")
                 Icon(
-                    imageVector = Icons.Default.ArrowDropDown,
+                    imageVector = FlowiIcons.Down,
                     contentDescription = null,
                     tint     = th.fg.copy(alpha = 0.5f),
                     modifier = Modifier.size(24.dp).rotate(rot)
@@ -527,7 +529,7 @@ fun SquareOptionRow(
             contentAlignment = Alignment.Center
         ) {
             if (selected) {
-                Icon(Icons.Default.Check, null, tint = th.bg, modifier = Modifier.size(14.dp))
+                Icon(FlowiIcons.Check, null, tint = th.bg, modifier = Modifier.size(14.dp))
             }
         }
         Spacer(Modifier.width(12.dp))
@@ -587,6 +589,7 @@ fun AnimatedDonutChart(
     val anim = remember(entries) { Animatable(0f) }
     LaunchedEffect(entries) { anim.animateTo(1f, tween(900, easing = EaseOutCubic)) }
 
+    val shades = remember(th) { th.shades() }
     Box(contentAlignment = Alignment.Center) {
         Canvas(Modifier.size(195.dp)) {
             val total = entries.sumOf { it.second.minor }.toDouble()
@@ -598,7 +601,7 @@ fun AnimatedDonutChart(
             entries.forEachIndexed { i, (_, v) ->
                 val sweep = (v.minor / total * 360.0 * anim.value).toFloat()
                 drawArc(
-                    color      = kChartColors[i % kChartColors.size],
+                    color      = shades[i % shades.size],
                     startAngle = start,
                     sweepAngle = sweep,
                     useCenter  = false,
@@ -644,7 +647,7 @@ fun AnimatedBarChart(entries: List<Pair<String, Money>>, th: AppThemeData, sym: 
             val barH = (value.minor / maxVal * chartH * anim.value).toFloat().coerceAtLeast(2f)
             val x    = gap + i * (barW + gap)
             drawRoundRect(
-                color        = kChartColors[i % kChartColors.size],
+                color        = th.accent,     // time has no categories: one color is enough
                 topLeft      = Offset(x, chartH - barH),
                 size         = Size(barW, barH),
                 cornerRadius = corner
@@ -905,7 +908,7 @@ fun DateField(
             verticalAlignment     = Alignment.CenterVertically
         ) {
             Text(display, color = th.fg, fontSize = 14.sp)
-            Icon(Icons.Default.DateRange, null, tint = th.accent, modifier = Modifier.size(18.dp))
+            Icon(FlowiIcons.Calendar, null, tint = th.accent, modifier = Modifier.size(18.dp))
         }
     }
 

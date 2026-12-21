@@ -65,20 +65,8 @@ class SettingsViewModel(private val c: AppContainer) : ViewModel() {
     fun setHomeLayout(l: app.flowi.domain.model.HomeLayout) = viewModelScope.launch { c.settings.put(SettingKeys.HOME_LAYOUT, l.save()) }
     fun setMonthResetDay(day: Int) = viewModelScope.launch { c.settings.setMonthResetDay(day) }
     fun setAiProvider(key: String) = viewModelScope.launch { c.settings.setAiProvider(key) }
-    // Typing in the key field: the latest value is encrypted and saved after a
-    // short pause, so not every keystroke goes through the Keystore.
-    private val keyEdits = MutableSharedFlow<String>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-
-    init {
-        viewModelScope.launch {
-            keyEdits.collectLatest { key ->
-                delay(400)
-                withContext(NonCancellable) { c.settings.setApiKey(key.trim()) }
-            }
-        }
-    }
-
-    fun setApiKey(key: String) { keyEdits.tryEmit(key) }
+    /** Encrypted and saved; an empty key removes it. Finishes even when the screen is left meanwhile. */
+    suspend fun saveApiKey(key: String) = withContext(NonCancellable) { c.settings.setApiKey(key.trim()) }
 
     // ── Automatic backup ──
 

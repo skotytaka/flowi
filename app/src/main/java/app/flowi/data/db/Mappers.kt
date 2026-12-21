@@ -34,6 +34,7 @@ fun CategoryEntity.toDomain() = Category(
         rollover = RolloverMode.of(rollover), rolloverTarget = rolloverTarget, rolloverNegative = rolloverNegative, rolloverFrom = rolloverFrom,
         goalTarget = goalTargetMinor?.let(::Money), goalDeadline = goalDeadline, goalBefore = Money(goalBeforeMinor),
     ),
+    icon = icon,
 )
 
 fun Category.toEntity() = CategoryEntity(
@@ -50,6 +51,7 @@ fun Category.toEntity() = CategoryEntity(
     parentId = parentId,
     rollover = plan.rollover.key, rolloverTarget = plan.rolloverTarget, rolloverNegative = plan.rolloverNegative, rolloverFrom = plan.rolloverFrom,
     goalTargetMinor = plan.goalTarget?.minor, goalDeadline = plan.goalDeadline, goalBeforeMinor = plan.goalBefore.minor,
+    icon = icon,
 )
 
 fun RolloverEntity.toDomain() = Rollover(categoryId, monthStart, Money(amountMinor), targetId, currency, isFixed)

@@ -5,9 +5,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import app.flowi.ui.icons.FlowiIcons
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.Icon
@@ -34,7 +32,7 @@ import app.flowi.ui.theme.AppThemeData
 fun HomeLayoutSection(layout: HomeLayout, th: AppThemeData, tr: Map<String, String>, onChange: (HomeLayout) -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     AccordionSection(
-        title = t(tr, "home_layout"), subtitle = t(tr, "home_layout_sub").replace("{n}", "${layout.visible.size}").replace("{total}", "${layout.order.size}"),
+        icon = FlowiIcons.Grip, title = t(tr, "home_layout"), subtitle = t(tr, "home_layout_sub").replace("{n}", "${layout.visible.size}").replace("{total}", "${layout.order.size}"),
         expanded = expanded, th = th, onToggle = { expanded = !expanded },
     ) { HomeLayoutEditor(layout, th, tr, onChange) }
 }
@@ -54,10 +52,10 @@ fun HomeLayoutEditor(layout: HomeLayout, th: AppThemeData, tr: Map<String, Strin
                 Text(name, color = th.fg.copy(alpha = if (on) 1f else 0.5f), fontSize = 14.sp, modifier = Modifier.padding(start = 10.dp))
             }
             IconButton(onClick = { onChange(layout.move(b, -1)) }, enabled = i > 0) {
-                Icon(Icons.Default.KeyboardArrowUp, "${t(tr, "move_up")}: $name", tint = th.fg.copy(alpha = if (i > 0) 0.8f else 0.2f))
+                Icon(FlowiIcons.Up, "${t(tr, "move_up")}: $name", tint = th.fg.copy(alpha = if (i > 0) 0.8f else 0.2f))
             }
             IconButton(onClick = { onChange(layout.move(b, 1)) }, enabled = i < layout.order.lastIndex) {
-                Icon(Icons.Default.KeyboardArrowDown, "${t(tr, "move_down")}: $name", tint = th.fg.copy(alpha = if (i < layout.order.lastIndex) 0.8f else 0.2f))
+                Icon(FlowiIcons.Down, "${t(tr, "move_down")}: $name", tint = th.fg.copy(alpha = if (i < layout.order.lastIndex) 0.8f else 0.2f))
             }
         }
     }

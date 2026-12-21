@@ -2,10 +2,11 @@
 
 package app.flowi.ui
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.activity.compose.LocalActivity
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalAccessibilityManager
 import androidx.core.view.WindowCompat
@@ -13,24 +14,15 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.delay
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -39,12 +31,21 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExtendedFloatingActionButton
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.IconBadge
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
@@ -67,23 +68,17 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Snackbar
@@ -103,8 +98,7 @@ import app.flowi.ui.budget.BudgetViewModel
 import app.flowi.ui.budget.HomeScreen
 import app.flowi.ui.components.LocalHideAmounts
 import app.flowi.ui.components.LocalLanguage
-import app.flowi.ui.dialogs.IncomeDialog
-import app.flowi.ui.dialogs.SpendDialog
+import app.flowi.ui.entry.EntryDialog
 import app.flowi.ui.dialogs.SplitExpenseDialog
 import app.flowi.ui.history.HistoryScreen
 import app.flowi.ui.settings.SettingsScreen
@@ -114,14 +108,11 @@ import app.flowi.ui.stats.StatsViewModel
 import app.flowi.domain.currency.Currencies
 import app.flowi.ui.accounts.TransferDialog
 import androidx.compose.runtime.collectAsState
-import app.flowi.ui.accounts.flowArrow
 import app.flowi.ui.strings.kT
 import app.flowi.ui.smart.SmartEntryDialog
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.flowiLogoRes
-import app.flowi.ui.theme.kBad
-import app.flowi.ui.theme.kGood
 import app.flowi.ui.theme.kThemes
 
 /** Theme and translations around the app. */
@@ -203,18 +194,17 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     // a tapped notification: Home (inbox, budgets) or Settings (recurring)
     val openRequest by app.flowi.data.notify.OpenTarget.request.collectAsState()
     val budgetData by budgetVm.data.collectAsState()
-    var fabOpen      by remember { mutableStateOf(false) }
-    var quickIncome  by remember { mutableStateOf(false) }
-    var quickExpense by remember { mutableStateOf(false) }
-    var quickCategory by remember { mutableStateOf<Long?>(null) }    // from a category widget
-    var smartText    by remember { mutableStateOf(false) }
+    var quickAdd     by remember { mutableStateOf<QuickAdd?>(null) }
+    var smart        by remember { mutableStateOf<Boolean?>(null) }     // true = a receipt, false = typed or spoken
+    var menu         by remember { mutableStateOf<QuickMenu?>(null) }
+    LaunchedEffect(tab) { menu = null }
     val loaded = budgetData.categories.isNotEmpty()      // "Unallocated" always exists
     LaunchedEffect(openRequest, loaded) {
         if (!loaded) return@LaunchedEffect               // a dialog needs the categories
         when (openRequest) {
-            app.flowi.data.notify.OpenTarget.ADD_EXPENSE -> { quickCategory = app.flowi.data.notify.OpenTarget.category; quickExpense = true }
-            app.flowi.data.notify.OpenTarget.ADD_INCOME -> quickIncome = true
-            app.flowi.data.notify.OpenTarget.ADD_TEXT -> smartText = true
+            app.flowi.data.notify.OpenTarget.ADD_EXPENSE -> quickAdd = QuickAdd(category = app.flowi.data.notify.OpenTarget.category)
+            app.flowi.data.notify.OpenTarget.ADD_INCOME -> quickAdd = QuickAdd(income = true)
+            app.flowi.data.notify.OpenTarget.ADD_TEXT -> smart = false
             app.flowi.data.notify.OpenTarget.HOME -> tab = 0
             app.flowi.data.notify.OpenTarget.RECURRING, app.flowi.data.notify.OpenTarget.SETTINGS -> tab = 3
         }
@@ -222,10 +212,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
     }
     var quickSplit   by remember { mutableStateOf(false) }   // v0.9.3
     var quickTransfer by remember { mutableStateOf(false) }
-    var smartReceipt by remember { mutableStateOf(false) }
     val sym = Currencies.symbol(settings.currency)
-
-    LaunchedEffect(tab) { fabOpen = false }
 
     // an app left open past midnight: months, "today" and what is safe to spend follow the new day
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -281,12 +268,12 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        // v0.9.3: the avatar follows the theme (white on Matcha)
+                        // every theme has its own avatar
                         Image(
                             painter            = painterResource(flowiLogoRes(settings.theme)),
                             contentDescription = null,
                             contentScale       = ContentScale.Crop,
-                            modifier           = Modifier.size(30.dp).clip(CircleShape)
+                            modifier           = Modifier.size(32.dp).clip(RoundedCornerShape(9.dp))
                         )
                         Text(
                             t(tr, "app_name"),
@@ -308,12 +295,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                         selected = tab == i,
                         onClick  = { tab = i },
                         icon = {
-                            when (i) {
-                                0    -> Icon(Icons.Default.Home, null, Modifier.size(22.dp))
-                                1    -> BarChartIcon()
-                                2    -> ListLinesIcon()
-                                else -> Icon(Icons.Default.Settings, null, Modifier.size(22.dp))
-                            }
+                            Icon(listOf(FlowiIcons.Wallet, FlowiIcons.Chart, FlowiIcons.Lines, FlowiIcons.Sliders)[i], null, Modifier.size(24.dp))
                         },
                         label  = { app.flowi.ui.components.FitText(label, LocalContentColor.current, 10.sp) },
                         colors = NavigationBarItemDefaults.colors(
@@ -328,29 +310,32 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
             }
         },
         floatingActionButton = {
-            // Quick-add: the + expands into "Add Expense" / "Add Income"
-            if (tab != 3) {
-                Column(
-                    // a phone held sideways is too low for the whole opened menu
-                    Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true),
-                    horizontalAlignment = Alignment.End,
-                    verticalArrangement = Arrangement.spacedBy(12.dp)
+            // the big + for an expense or income, the small one for AI: each opens a short choice above it
+            if (tab != 3) Column(
+                // a phone held sideways is low
+                Modifier.verticalScroll(rememberScrollState(), reverseScrolling = true), horizontalAlignment = Alignment.End,
+            ) {
+                fun pick(action: () -> Unit) { menu = null; action() }
+                QuickChoices(menu == QuickMenu.AI, listOf(
+                    Triple(FlowiIcons.Receipt, "smart_receipt") { pick { smart = true } },
+                    Triple(FlowiIcons.Mic, "smart_title") { pick { smart = false } },
+                ), th, tr)
+                QuickChoices(menu == QuickMenu.ADD, listOf(
+                    Triple(FlowiIcons.Income, "add_income") { pick { quickAdd = QuickAdd(income = true) } },
+                    Triple(FlowiIcons.Expense, "add_expense") { pick { quickAdd = QuickAdd() } },
+                ), th, tr)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                FloatingActionButton(
+                    onClick = { menu = if (menu == QuickMenu.AI) null else QuickMenu.AI }, modifier = Modifier.size(52.dp), shape = CircleShape,
+                    containerColor = lerp(th.cardBg, th.accent, 0.2f), contentColor = th.accent,     // stands out from the cards below it
+                ) { Icon(if (menu == QuickMenu.AI) FlowiIcons.Close else FlowiIcons.Spark, t(tr, if (menu == QuickMenu.AI) "close" else "smart_open"), Modifier.size(24.dp)) }
+                FloatingActionButton(
+                    onClick = { menu = if (menu == QuickMenu.ADD) null else QuickMenu.ADD }, modifier = Modifier.size(68.dp), shape = RoundedCornerShape(24.dp),
+                    containerColor = th.accent, contentColor = th.bg,
                 ) {
-                    FabItem(fabOpen, 110, "🧾", Color.Unspecified, t(tr, "smart_receipt"), th) { fabOpen = false; smartReceipt = true }
-                    FabItem(fabOpen, 115, "✎", Color.Unspecified, t(tr, "smart_title"), th) { fabOpen = false; smartText = true }
-                    // Transfers need two accounts
-                    FabItem(fabOpen && budgetData.activeAccounts.size > 1, 120, flowArrow(), th.accent, t(tr, "add_transfer"), th) { fabOpen = false; quickTransfer = true }
-                    FabItem(fabOpen, 140, "⇄", kBad, t(tr, "split_expense"), th) { fabOpen = false; quickSplit = true }
-                    FabItem(fabOpen, 160, "↑", kGood, t(tr, "add_income"), th) { fabOpen = false; quickIncome = true }
-                    FabItem(fabOpen, 200, "↓", kBad, t(tr, "add_expense"), th) { fabOpen = false; quickExpense = true }
-                    FloatingActionButton(
-                        onClick        = { fabOpen = !fabOpen },
-                        containerColor = th.accent,
-                        contentColor   = th.bg
-                    ) {
-                        val rot by animateFloatAsState(if (fabOpen) 45f else 0f, tween(220), label = "fabRot")
-                        Icon(Icons.Default.Add, t(tr, if (fabOpen) "close" else "add_entry"), Modifier.rotate(rot))
-                    }
+                    val turn by animateFloatAsState(if (menu == QuickMenu.ADD) 45f else 0f, tween(220), label = "plus")
+                    Icon(FlowiIcons.Add, t(tr, if (menu == QuickMenu.ADD) "close" else "add_entry"), Modifier.size(32.dp).rotate(turn))
+                }
                 }
             }
         }
@@ -374,62 +359,54 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     else -> SettingsScreen(settingsVm, budgetVm, th, tr)
                 }
             }
+            // an open choice dims the screen; a tap beside it or the back gesture closes it
+            BackHandler(menu != null) { menu = null }
+            AnimatedVisibility(menu != null, enter = fadeIn(tween(180)), exit = fadeOut(tween(140))) {
+                Box(
+                    Modifier.fillMaxSize().background(th.bg.copy(alpha = 0.72f))
+                        .clickable(remember { MutableInteractionSource() }, indication = null, onClickLabel = t(tr, "close")) { menu = null }
+                )
+            }
         }
     }
 
-    // Quick-add dialogs (opened from the FAB, usable from any screen)
-    if (quickIncome)  IncomeDialog(budgetVm, lang, tr, th) { quickIncome = false }
-    if (quickExpense) SpendDialog(quickCategory?.takeIf { budgetData.category(it)?.isArchived == false }, budgetVm, lang, tr, th, sym) { quickExpense = false; quickCategory = null }
+    // Quick-add dialogs (usable from any screen)
+    quickAdd?.let { q ->
+        EntryDialog(
+            budgetVm, lang, tr, th, sym, income = q.income, switchable = false, suggested = q.category,
+            onSplit = { quickAdd = null; quickSplit = true },
+            // transfers need two accounts
+            onTransfer = if (budgetData.activeAccounts.size > 1) ({ quickAdd = null; quickTransfer = true }) else null,
+        ) { quickAdd = null }
+    }
     if (quickSplit)   SplitExpenseDialog(budgetVm, lang, tr, th, sym) { quickSplit = false }
-    if (smartText)    SmartEntryDialog(false, budgetVm, lang, tr, th) { smartText = false }
-    if (smartReceipt) SmartEntryDialog(true, budgetVm, lang, tr, th) { smartReceipt = false }
+    smart?.let { receipt -> SmartEntryDialog(receipt, budgetVm, lang, tr, th) { smart = null } }
     if (quickTransfer) TransferDialog(null, budgetVm, lang, th, tr) { quickTransfer = false }
 }
 
-/** One line of the opened + menu. The button's own text is not read out by screen readers, so it is named here. */
+/** Which button shows its choices. */
+private enum class QuickMenu { ADD, AI }
+
+/** The choices above a button, the most used one nearest to the thumb. */
 @Composable
-private fun FabItem(visible: Boolean, enterMs: Int, icon: String, iconColor: Color, label: String, th: AppThemeData, onClick: () -> Unit) = AnimatedVisibility(
-    visible = visible,
-    enter   = fadeIn(tween(enterMs)) + slideInVertically(tween(enterMs)) { it / 3 },
-    exit    = fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 3 }
+internal fun QuickChoices(visible: Boolean, choices: List<Triple<ImageVector, String, () -> Unit>>, th: AppThemeData, tr: Map<String, String>) = AnimatedVisibility(
+    visible,
+    enter = fadeIn(tween(160)) + slideInVertically(tween(200)) { it / 4 },
+    exit = fadeOut(tween(110)) + slideOutVertically(tween(110)) { it / 4 },
 ) {
-    ExtendedFloatingActionButton(
-        text           = { Text(label, fontSize = 13.sp) },
-        icon           = { Text(icon, Modifier.clearAndSetSemantics {}, color = iconColor, fontWeight = FontWeight.Bold) },
-        onClick        = onClick,
-        modifier       = Modifier.semantics { contentDescription = label },
-        containerColor = th.cardBg,
-        contentColor   = th.fg
-    )
-}
-
-// ── Custom nav icons (drawn, so no extra icon dependency is needed) ──────────
-// Mirrored in right-to-left layouts, like the auto-mirrored Material icons.
-
-@Composable
-private fun Modifier.mirrorInRtl(): Modifier =
-    if (LocalLayoutDirection.current == LayoutDirection.Rtl) this.graphicsLayer { scaleX = -1f } else this
-
-@Composable
-fun BarChartIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(22.dp).mirrorInRtl()) {
-        val w  = size.width / 5
-        val cr = CornerRadius(w / 2, w / 2)
-        drawRoundRect(color, Offset(0f,     size.height * 0.45f), Size(w, size.height * 0.55f), cr)
-        drawRoundRect(color, Offset(w * 2,  size.height * 0.20f), Size(w, size.height * 0.80f), cr)
-        drawRoundRect(color, Offset(w * 4,  0f),                  Size(w, size.height),          cr)
+    Column(Modifier.padding(bottom = 14.dp), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        choices.forEach { (icon, label, onClick) ->
+            Row(
+                Modifier.heightIn(min = 56.dp).shadow(4.dp, RoundedCornerShape(20.dp)).clip(RoundedCornerShape(20.dp)).background(th.cardBg)
+                    .clickable(role = Role.Button, onClick = onClick).padding(start = 12.dp, end = 20.dp, top = 8.dp, bottom = 8.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                IconBadge(icon, th.accent)
+                Text(t(tr, label), color = th.fg, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+            }
+        }
     }
 }
 
-@Composable
-fun ListLinesIcon() {
-    val color = LocalContentColor.current
-    Canvas(Modifier.size(22.dp).mirrorInRtl()) {
-        val h  = size.height / 6
-        val cr = CornerRadius(h / 2, h / 2)
-        drawRoundRect(color, Offset(0f, size.height * 0.08f), Size(size.width,         h), cr)
-        drawRoundRect(color, Offset(0f, size.height * 0.42f), Size(size.width * 0.78f, h), cr)
-        drawRoundRect(color, Offset(0f, size.height * 0.76f), Size(size.width * 0.56f, h), cr)
-    }
-}
+/** What the entry window opens with. */
+private data class QuickAdd(val income: Boolean = false, /** From a category widget. */ val category: Long? = null)

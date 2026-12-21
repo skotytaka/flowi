@@ -15,21 +15,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Build
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Lock
-import androidx.compose.material.icons.filled.Person
-import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.ShoppingCart
-import androidx.compose.material.icons.filled.Star
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.IconGrid
+import app.flowi.ui.icons.kPickIcons
 import androidx.compose.material3.*
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
@@ -68,7 +56,7 @@ import app.flowi.ui.components.signed
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
-import app.flowi.ui.theme.kChartColors
+import app.flowi.ui.theme.shades
 import app.flowi.ui.theme.otfColors
 
 // ── Accounts ─────────────────────────────────────────────────────────────────
@@ -82,20 +70,22 @@ internal fun wholeSymbols(typed: String, max: Int = 16): String {
     return s.take(java.text.BreakIterator.getCharacterInstance().apply { setText(s) }.preceding(max + 1))
 }
 
-/** Material icons an account can use (stored as "mi:<key>"); anything else is an emoji. */
-val kAccountIcons: Map<String, ImageVector> = linkedMapOf(
-    "home" to Icons.Default.Home, "cart" to Icons.Default.ShoppingCart, "star" to Icons.Default.Star,
-    "person" to Icons.Default.Person, "lock" to Icons.Default.Lock, "place" to Icons.Default.Place,
-    "favorite" to Icons.Default.Favorite, "build" to Icons.Default.Build,
+/** What earlier versions stored, as keys of the icon set. */
+private val kOldAccountIcons = mapOf(
+    "" to "card", "💳" to "card", "💵" to "cash", "🏦" to "bank", "💰" to "coins", "🐷" to "savings", "🪙" to "coins", "📈" to "invest", "👛" to "wallet",
+    "mi:cart" to "shopping", "mi:favorite" to "heart", "mi:build" to "repair",
 )
-val kAccountEmoji = listOf("💳", "💵", "🏦", "💰", "🐷", "🪙", "📈", "👛")
 
-fun accountColor(index: Int): Color = kChartColors[Math.floorMod(index, kChartColors.size)]
+/** The key of an account's icon (stored as "mi:<key>"), or null when it is the user's own emoji. */
+internal fun accountIconKey(icon: String): String? =
+    kOldAccountIcons[icon.trim()] ?: icon.removePrefix("mi:").takeIf { icon.startsWith("mi:") }?.let { if (it in kPickIcons) it else "card" }
+
+fun accountColor(index: Int, th: AppThemeData): Color = th.shades().let { it[Math.floorMod(index, it.size)] }
 
 /** Round coloured badge with the account's icon or emoji. */
 @Composable
-fun AccountBadge(account: Account?, size: Int = 34) {
-    val color = accountColor(account?.color ?: 0)
+fun AccountBadge(account: Account?, th: AppThemeData, size: Int = 34) {
+    val color = accountColor(account?.color ?: 0, th)
     Box(
         Modifier.size(size.dp).clip(CircleShape).background(color.copy(alpha = 0.18f)),
         contentAlignment = Alignment.Center
@@ -106,12 +96,9 @@ fun AccountBadge(account: Account?, size: Int = 34) {
 
 @Composable
 private fun AccountIconContent(icon: String, color: Color, size: Int) {
-    val vector = icon.removePrefix("mi:").takeIf { icon.startsWith("mi:") }?.let { kAccountIcons[it] }
-    when {
-        vector != null   -> Icon(vector, null, tint = color, modifier = Modifier.size((size * 0.55f).dp))
-        icon.isNotBlank() -> Text(icon, fontSize = (size * 0.45f).sp, maxLines = 1)
-        else             -> Text("💳", fontSize = (size * 0.45f).sp)
-    }
+    val vector = accountIconKey(icon)?.let { kPickIcons[it] }
+    if (vector != null) Icon(vector, null, tint = color, modifier = Modifier.size((size * 0.55f).dp))
+    else Text(icon, fontSize = (size * 0.45f).sp, maxLines = 1)
 }
 
 /** "1 234.56 €" in the account's own currency (hidden when amounts are hidden). */
@@ -141,9 +128,9 @@ fun AccountsBlock(
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(t(tr, "accounts"), color = th.fg, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, modifier = Modifier.weight(1f))
-                ConverterButton(t(tr, "converter"), th.fg.copy(alpha = 0.6f), onConvert)
-                SmallIconButton(Icons.Default.Edit, t(tr, "manage_accounts"), th.fg.copy(alpha = 0.6f), onClick = onManage)
-                SmallIconButton(Icons.Default.Add, t(tr, "add_account"), th.accent, onClick = onAdd)
+                SmallIconButton(FlowiIcons.Swap, t(tr, "converter"), th.fg.copy(alpha = 0.6f), onClick = onConvert)
+                SmallIconButton(FlowiIcons.Edit, t(tr, "manage_accounts"), th.fg.copy(alpha = 0.6f), onClick = onManage)
+                SmallIconButton(FlowiIcons.Add, t(tr, "add_account"), th.accent, onClick = onAdd)
             }
             val active = data.activeAccounts
             val groupIds = data.groups.map { it.id }.toSet()
@@ -189,7 +176,7 @@ private fun GroupHeader(
         verticalAlignment = Alignment.CenterVertically
     ) {
         val rot by animateFloatAsState(if (group.collapsed) 0f else 180f, label = "groupArrow")
-        Icon(Icons.Default.KeyboardArrowDown, null, tint = th.fg.copy(alpha = 0.5f), modifier = Modifier.size(20.dp).rotate(rot))
+        Icon(FlowiIcons.Down, null, tint = th.fg.copy(alpha = 0.5f), modifier = Modifier.size(20.dp).rotate(rot))
         Spacer(Modifier.width(4.dp))
         Text(group.name, color = th.fg.copy(alpha = 0.8f), fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.weight(1f))
         Column(horizontalAlignment = Alignment.End) {
@@ -199,17 +186,6 @@ private fun GroupHeader(
             }
         }
     }
-}
-
-/** "⇄" text button (no exchange icon in material-icons-core). */
-@Composable
-fun ConverterButton(label: String, tint: Color, onClick: () -> Unit) {
-    Box(
-        Modifier.size(40.dp).clip(CircleShape)
-            .clickable(role = Role.Button, onClickLabel = label, onClick = onClick)
-            .semantics { contentDescription = label },
-        contentAlignment = Alignment.Center
-    ) { Text("⇄", color = tint, fontSize = 18.sp, fontWeight = FontWeight.Bold) }
 }
 
 @Composable
@@ -238,7 +214,7 @@ fun AccountRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        AccountBadge(account)
+        AccountBadge(account, th)
         Column(Modifier.weight(1f)) {
             Text(account.name, color = th.fg, fontSize = 14.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val notes = buildList {
@@ -277,9 +253,9 @@ fun AccountPicker(
             label = { Text(label) },
             readOnly = true, singleLine = true, colors = otfColors(th),
             shape = RoundedCornerShape(12.dp),
-            leadingIcon = { AccountBadge(current, 26) },
+            leadingIcon = { AccountBadge(current, th, 26) },
             trailingIcon = {
-                Icon(Icons.Default.ArrowDropDown, null, tint = th.fg)
+                Icon(FlowiIcons.Down, null, tint = th.fg)
             },
             modifier = Modifier.fillMaxWidth()
         )
@@ -287,7 +263,7 @@ fun AccountPicker(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(th.cardBg)) {
             options.forEach { a ->
                 DropdownMenuItem(
-                    leadingIcon = { AccountBadge(a, 26) },
+                    leadingIcon = { AccountBadge(a, th, 26) },
                     text = { Text("${a.name} · ${a.currency}", color = th.fg) },
                     onClick = { onSelect(a.id); expanded = false }
                 )
@@ -318,7 +294,7 @@ fun AccountDialog(
     val data by vm.data.collectAsState()
     var name by remember { mutableStateOf(existing?.name ?: "") }
     var icon by remember { mutableStateOf(existing?.icon ?: "") }
-    var color by remember { mutableIntStateOf(existing?.color ?: (data.accounts.size % kChartColors.size)) }
+    var color by remember { mutableIntStateOf(existing?.color ?: (data.accounts.size % th.shades().size)) }
     var currency by remember { mutableStateOf(existing?.currency ?: mainCurrency) }
     var startStr by remember { mutableStateOf(existing?.startingBalance?.takeIf { it.minor != 0L }?.toInputString() ?: "") }
     var include by remember { mutableStateOf(existing?.includeInTotal ?: true) }
@@ -342,28 +318,16 @@ fun AccountDialog(
                     isError = error != null && name.isBlank()
                 )
                 Text(t(tr, "account_icon"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
-                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    (kAccountEmoji + kAccountIcons.keys.map { "mi:$it" }).forEachIndexed { i, key ->
-                        val sel = icon == key || (icon.isBlank() && key == kAccountEmoji.first())
-                        Box(
-                            Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape)
-                                .border(if (sel) 2.dp else 1.dp, if (sel) th.accent else th.fg.copy(alpha = 0.15f), CircleShape)
-                                .clickable(role = Role.RadioButton) { icon = key }
-                                // a drawn icon has no name of its own, unlike an emoji
-                                .semantics { this.selected = sel; if (key.startsWith("mi:")) contentDescription = "${t(tr, "account_icon")} ${i + 1}" },
-                            contentAlignment = Alignment.Center
-                        ) { AccountIconContent(key, accountColor(color), 40) }
-                    }
-                }
+                IconGrid(accountIconKey(icon).orEmpty(), accountColor(color, th), th, tr) { icon = "mi:$it" }
                 OutlinedTextField(
-                    value = if (icon.startsWith("mi:")) "" else icon,
+                    value = if (accountIconKey(icon) != null) "" else icon,
                     onValueChange = { icon = wholeSymbols(it) },
                     label = { Text(t(tr, "own_emoji")) },
                     singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(12.dp)
                 )
                 Text(t(tr, "account_color"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.6f))
                 Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    kChartColors.forEachIndexed { i, c ->
+                    th.shades().forEachIndexed { i, c ->
                         val sel = i == color
                         Box(
                             Modifier.minimumInteractiveComponentSize().size(32.dp).clip(CircleShape).background(c)
@@ -381,7 +345,7 @@ fun AccountDialog(
                         label = { Text(t(tr, "account_currency")) },
                         colors = otfColors(th), shape = RoundedCornerShape(12.dp),
                         trailingIcon = {
-                            if (!used) Icon(Icons.Default.ArrowDropDown, null, tint = th.fg)
+                            if (!used) Icon(FlowiIcons.Down, null, tint = th.fg)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
@@ -468,7 +432,7 @@ fun AccountGroupPicker(data: BudgetData, groupId: Long?, th: AppThemeData, tr: M
         OutlinedTextField(
             value = current?.name ?: t(tr, "no_group"), onValueChange = {}, readOnly = true, singleLine = true,
             label = { Text(t(tr, "account_group")) }, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
-            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) },
+            trailingIcon = { Icon(FlowiIcons.Down, null, tint = th.fg) },
             modifier = Modifier.fillMaxWidth()
         )
         FieldOpener(t(tr, "account_group"), current?.name ?: t(tr, "no_group")) { open = true }
@@ -539,8 +503,8 @@ fun ManageAccountsDialog(
                 active.forEachIndexed { i, a ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.weight(1f)) { AccountRow(a, data.balance(a), mainCurrency, th, tr) { onEdit(a) } }
-                        SmallIconButton(Icons.Default.KeyboardArrowUp, "${t(tr, "move_up")}: ${a.name}", th.fg, enabled = i > 0) { vm.moveAccount(a.id, -1) }
-                        SmallIconButton(Icons.Default.KeyboardArrowDown, "${t(tr, "move_down")}: ${a.name}", th.fg, enabled = i < active.lastIndex) { vm.moveAccount(a.id, 1) }
+                        SmallIconButton(FlowiIcons.Up, "${t(tr, "move_up")}: ${a.name}", th.fg, enabled = i > 0) { vm.moveAccount(a.id, -1) }
+                        SmallIconButton(FlowiIcons.Down, "${t(tr, "move_down")}: ${a.name}", th.fg, enabled = i < active.lastIndex) { vm.moveAccount(a.id, 1) }
                     }
                 }
                 Spacer(Modifier.height(8.dp))
@@ -555,9 +519,9 @@ fun ManageAccountsDialog(
                                 .clickable(role = Role.Button, onClickLabel = t(tr, "rename_group")) { groupEdit = g }
                                 .padding(vertical = 8.dp)
                         )
-                        SmallIconButton(Icons.Default.KeyboardArrowUp, "${t(tr, "move_up")}: ${g.name}", th.fg, enabled = i > 0) { vm.moveGroup(g.id, -1) }
-                        SmallIconButton(Icons.Default.KeyboardArrowDown, "${t(tr, "move_down")}: ${g.name}", th.fg, enabled = i < groups.lastIndex) { vm.moveGroup(g.id, 1) }
-                        SmallIconButton(Icons.Default.Close, "${t(tr, "delete_group")}: ${g.name}", kBad) { vm.deleteGroup(g.id) }
+                        SmallIconButton(FlowiIcons.Up, "${t(tr, "move_up")}: ${g.name}", th.fg, enabled = i > 0) { vm.moveGroup(g.id, -1) }
+                        SmallIconButton(FlowiIcons.Down, "${t(tr, "move_down")}: ${g.name}", th.fg, enabled = i < groups.lastIndex) { vm.moveGroup(g.id, 1) }
+                        SmallIconButton(FlowiIcons.Close, "${t(tr, "delete_group")}: ${g.name}", kBad) { vm.deleteGroup(g.id) }
                     }
                 }
                 TextButton(onClick = { groupNew = true }) { Text(t(tr, "add_group"), color = th.accent, fontWeight = FontWeight.SemiBold) }
@@ -566,7 +530,7 @@ fun ManageAccountsDialog(
                     Text(t(tr, "archived_accounts"), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)
                     archived.forEach { a ->
                         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                            AccountBadge(a, 28)
+                            AccountBadge(a, th, 28)
                             Column(Modifier.weight(1f)) {
                                 Text(a.name, color = th.fg.copy(alpha = 0.7f), fontSize = 13.sp)
                                 Text(data.balance(a).inCurrency(a.currency), color = th.fg.copy(alpha = 0.45f), fontSize = 11.sp)

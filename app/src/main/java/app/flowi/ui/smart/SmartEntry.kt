@@ -25,7 +25,10 @@ import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CheckboxDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.tags.Pill
 import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -115,8 +118,7 @@ private sealed interface Step {
 }
 
 /**
- * Type or say what was spent, or (with [receipt]) take a picture of a
- * receipt. What was read is only a proposal: it is shown for checking, and
+ * Type or say what was spent, or take a picture of a receipt. What was read is only a proposal: it is shown for checking, and
  * nothing is saved before the user says so.
  */
 @OptIn(ExperimentalLayoutApi::class)
@@ -194,7 +196,9 @@ fun SmartEntryDialog(
                         }
                         if (!receipt && hasKey == true) FlowRow {
                             TextButton(enabled = text.isNotBlank(), onClick = { sendWithConsent() }) {
-                                Text("✨ " + t(tr, "smart_read_with").replace("{provider}", provider), color = if (text.isBlank()) th.fg.copy(alpha = 0.4f) else th.accent)
+                                val c = if (text.isBlank()) th.fg.copy(alpha = 0.4f) else th.accent
+                                Icon(FlowiIcons.Spark, null, tint = c, modifier = Modifier.padding(end = 6.dp).size(18.dp))
+                                Text(t(tr, "smart_read_with").replace("{provider}", provider), color = c)
                             }
                         }
                         error?.let { Text(it, color = kWarn, fontSize = 13.sp, lineHeight = 18.sp) }
@@ -268,8 +272,11 @@ fun ConsentText(receipt: Boolean, provider: String, th: AppThemeData, tr: Map<St
 }
 
 /** The text field and, where the phone has one, its own speech dialog (no microphone permission needed). */
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun SmartInput(text: String, canSpeak: Boolean, lang: String, th: AppThemeData, tr: Map<String, String>, onText: (String) -> Unit) {
+fun SmartInput(
+    text: String, canSpeak: Boolean, lang: String, th: AppThemeData, tr: Map<String, String>, onText: (String) -> Unit,
+) {
     var failed by remember { mutableStateOf(false) }
     val speech = rememberLockAwareLauncher(ActivityResultContracts.StartActivityForResult()) { r ->
         val said = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
@@ -280,8 +287,8 @@ fun SmartInput(text: String, canSpeak: Boolean, lang: String, th: AppThemeData, 
         colors = otfColors(th), shape = RoundedCornerShape(12.dp), minLines = 2, maxLines = 6, modifier = Modifier.fillMaxWidth(),
     )
     Text(t(tr, "smart_hint"), color = th.fg.copy(alpha = 0.65f), fontSize = 12.sp, lineHeight = 16.sp)
-    if (canSpeak) {
-        TextButton(onClick = {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        if (canSpeak) Pill(t(tr, "smart_speak"), false, th, FlowiIcons.Mic) {
             failed = false
             runCatching {
                 speech.launch(
@@ -291,9 +298,9 @@ fun SmartInput(text: String, canSpeak: Boolean, lang: String, th: AppThemeData, 
                         .putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                 )
             }.onFailure { failed = true }
-        }) { Text("🎤 " + t(tr, "smart_speak"), color = th.accent) }
-        Text(t(tr, "smart_speak_note"), color = th.fg.copy(alpha = 0.6f), fontSize = 11.sp, lineHeight = 15.sp)
+        }
     }
+    if (canSpeak) Text(t(tr, "smart_speak_note"), color = th.fg.copy(alpha = 0.6f), fontSize = 11.sp, lineHeight = 15.sp)
     if (failed) Text(t(tr, "smart_speak_failed"), color = kWarn, fontSize = 12.sp, lineHeight = 16.sp)
 }
 

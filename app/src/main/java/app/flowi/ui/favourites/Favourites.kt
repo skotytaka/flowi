@@ -17,10 +17,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
-import androidx.compose.material.icons.filled.Menu
+import app.flowi.ui.icons.FlowiIcons
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -91,9 +88,9 @@ fun FavouritesRow(vm: BudgetViewModel, language: String, th: AppThemeData, tr: M
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         favourites.forEach { f ->
             val amount = f.amount?.let { " " + it.inCurrency(data.account(f.accountId ?: last)?.currency ?: main, if (f.type == TxnType.INCOME) "+" else "") } ?: ""
-            Pill("★ " + f.title(data, tr) + amount, false, th) { vm.quickAdd(f) { open = f } }
+            Pill(f.title(data, tr) + amount, false, th, FlowiIcons.Star) { vm.quickAdd(f) { open = f } }
         }
-        Pill(if (favourites.isEmpty()) "★ " + t(tr, "favourite_add") else "+", false, th) { creating = true }
+        Pill(if (favourites.isEmpty()) t(tr, "favourite_add") else "+", false, th, if (favourites.isEmpty()) FlowiIcons.Star else null) { creating = true }
         if (favourites.isNotEmpty()) Pill(t(tr, "edit"), false, th) { managing = true }
     }
     if (creating) FavouriteDialog(null, vm, th, tr) { creating = false }
@@ -172,10 +169,10 @@ private fun ManageFavouritesDialog(vm: BudgetViewModel, th: AppThemeData, tr: Ma
                                 },
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(Icons.Default.Menu, null, tint = th.fg.copy(alpha = 0.35f))
+                            Icon(FlowiIcons.Grip, null, tint = th.fg.copy(alpha = 0.35f))
                             Text(f.title(data, tr), color = th.fg, fontSize = 14.sp, modifier = Modifier.weight(1f).padding(horizontal = 10.dp, vertical = 12.dp))
-                            IconButton(onClick = { editing = f }) { Icon(Icons.Default.Edit, t(tr, "edit"), tint = th.fg.copy(alpha = 0.6f)) }
-                            IconButton(onClick = { vm.deleteFavourite(id) }) { Icon(Icons.Default.Delete, t(tr, "delete"), tint = kBad) }
+                            IconButton(onClick = { editing = f }) { Icon(FlowiIcons.Edit, t(tr, "edit"), tint = th.fg.copy(alpha = 0.6f)) }
+                            IconButton(onClick = { vm.deleteFavourite(id) }) { Icon(FlowiIcons.Delete, t(tr, "delete"), tint = kBad) }
                         }
                     }
                 }

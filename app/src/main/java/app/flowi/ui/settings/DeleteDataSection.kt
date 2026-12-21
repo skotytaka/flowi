@@ -6,9 +6,7 @@ import app.flowi.ui.components.Text
 import app.flowi.ui.components.shown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Delete
+import app.flowi.ui.icons.FlowiIcons
 import androidx.compose.material3.*
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
@@ -62,7 +60,7 @@ fun DeleteDataSection(
     val toIso   = to.ifBlank { todayIso() }
 
     AccordionSection(
-        title    = t(tr, "data_section"),
+        icon = FlowiIcons.Delete, title    = t(tr, "data_section"),
         subtitle = t(tr, "data_sub"),
         expanded = expanded,
         th       = th,
@@ -92,7 +90,7 @@ fun DeleteDataSection(
                         onValueChange = {},
                         readOnly = true,
                         label = { Text(t(tr, "del_scope_category")) },
-                        trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) },
+                        trailingIcon = { Icon(FlowiIcons.Down, null, tint = th.fg) },
                         colors = otfColors(th),
                         shape = RoundedCornerShape(12.dp),
                         modifier = Modifier.fillMaxWidth().menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
@@ -138,7 +136,7 @@ fun DeleteDataSection(
             shape     = RoundedCornerShape(14.dp),
             elevation = ButtonDefaults.buttonElevation(0.dp)
         ) {
-            Icon(Icons.Default.Delete, null, tint = kBad, modifier = Modifier.size(18.dp))
+            Icon(FlowiIcons.Delete, null, tint = kBad, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(8.dp))
             Text(t(tr, "del_button"), color = kBad, fontWeight = FontWeight.SemiBold)
         }

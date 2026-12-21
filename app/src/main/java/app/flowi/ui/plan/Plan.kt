@@ -2,6 +2,9 @@
 
 package app.flowi.ui.plan
 
+import androidx.compose.foundation.layout.size
+import app.flowi.ui.icons.FlowiIcons
+import androidx.compose.material3.Icon
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -177,10 +180,13 @@ private fun ForecastDialog(f: Forecast, data: BudgetData, th: AppThemeData, tr: 
 @Composable
 fun GoalLine(g: GoalProgress, lang: String, th: AppThemeData, tr: Map<String, String>, sym: String) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Icon(FlowiIcons.Target, null, tint = kGood, modifier = Modifier.size(15.dp))
         Text(
-            "🎯 " + t(tr, "goal_progress").replace("{saved}", g.saved.shown(sym)).replace("{target}", g.target.shown(sym)),
+            t(tr, "goal_progress").replace("{saved}", g.saved.shown(sym)).replace("{target}", g.target.shown(sym)),
             color = th.fg.copy(alpha = 0.75f), fontSize = 12.sp, lineHeight = 16.sp
         )
+        }
         Box(Modifier.fillMaxWidth().height(5.dp).clip(RoundedCornerShape(50)).background(th.fg.copy(alpha = 0.08f))) {
             if (g.fraction > 0f) Box(Modifier.fillMaxWidth(g.fraction).height(5.dp).background(kGood))
         }

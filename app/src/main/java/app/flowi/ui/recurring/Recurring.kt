@@ -21,9 +21,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
+import app.flowi.ui.icons.FlowiIcons
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -114,7 +112,7 @@ fun RecurringSection(vm: BudgetViewModel, language: String, th: AppThemeData, tr
     var editing by remember { mutableStateOf<RecurringRule?>(null) }
     var creating by remember { mutableStateOf(false) }
     AccordionSection(
-        title = t(tr, "recurring"),
+        icon = FlowiIcons.Repeat, title = t(tr, "recurring"),
         subtitle = if (rules.isEmpty()) t(tr, "recurring_none") else plural(tr, "recurring_count", rules.size),
         expanded = expanded, th = th, onToggle = { expanded = !expanded }
     ) {
@@ -122,7 +120,7 @@ fun RecurringSection(vm: BudgetViewModel, language: String, th: AppThemeData, tr
         Spacer(Modifier.height(6.dp))
         rules.forEach { r -> RuleRow(r, data, language, th, tr, onPause = { vm.setRulePaused(r.id, it) }) { editing = r } }
         TextButton(onClick = { creating = true }) {
-            Icon(Icons.Default.Add, null, tint = th.accent, modifier = Modifier.size(18.dp))
+            Icon(FlowiIcons.Add, null, tint = th.accent, modifier = Modifier.size(18.dp))
             Spacer(Modifier.width(6.dp))
             Text(t(tr, "add_recurring"), color = th.accent, fontWeight = FontWeight.SemiBold)
         }
@@ -187,7 +185,7 @@ fun InboxCard(vm: BudgetViewModel, language: String, th: AppThemeData, tr: Map<S
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         TextButton(onClick = { vm.confirmOccurrence(p.id) { ok -> failed = !ok; if (!ok) editing = p } }) {
-                            Icon(Icons.Default.Check, null, tint = th.accent, modifier = Modifier.size(16.dp))
+                            Icon(FlowiIcons.Check, null, tint = th.accent, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(4.dp))
                             Text(t(tr, "inbox_confirm"), color = th.accent, fontWeight = FontWeight.SemiBold)
                         }

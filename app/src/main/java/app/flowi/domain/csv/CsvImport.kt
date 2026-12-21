@@ -180,7 +180,10 @@ object CsvImport {
         val lastUse = data.expenses.filter { data.category(it.categoryId)?.isArchived == false }.sortedWith(compareBy({ it.date }, { it.seq })).associate { norm(it.description) to it.categoryId }
         return rows.filter { it.draft?.type == TxnType.EXPENSE && it.key.isNotBlank() }.groupBy { norm(it.key) }.map { (k, l) ->
             val name = k.substringAfterLast('›').substringAfterLast(" / ").trim()
-            TextGroup(k, l.first().key, l.size, data.spendable.firstOrNull { norm(it.name) == name }?.id ?: lastUse[k])
+            // the whole path first: two categories may each have a subcategory of the same name
+            val path = k.split('›', '/').joinToString("/") { it.trim() }
+            val match = data.spendable.firstOrNull { c -> data.category(c.parentId)?.let { "${norm(it.name)}/${norm(c.name)}" } == path } ?: data.spendable.firstOrNull { norm(it.name) == name }
+            TextGroup(k, l.first().key, l.size, match?.id ?: lastUse[k])
         }.sortedWith(compareByDescending<TextGroup> { it.count }.thenBy { it.key })
     }
 }

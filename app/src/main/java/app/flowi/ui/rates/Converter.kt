@@ -2,6 +2,7 @@
 
 package app.flowi.ui.rates
 
+import app.flowi.ui.icons.FlowiIcons
 import app.flowi.ui.components.Text
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -53,7 +54,7 @@ fun ConverterDialog(vm: RatesViewModel, th: AppThemeData, tr: Map<String, String
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                     CurrencyDropdown(from, t(tr, "rate_from"), th, Modifier.weight(1f)) { from = it }
-                    TextButton(onClick = { val f = from; from = to; to = f }) { Text("⇄", color = th.accent, fontSize = 18.sp) }
+                    TextButton(onClick = { val f = from; from = to; to = f }) { Icon(FlowiIcons.Swap, t(tr, "rate_to"), tint = th.accent, modifier = Modifier.size(22.dp)) }
                     CurrencyDropdown(to, t(tr, "rate_to"), th, Modifier.weight(1f)) { to = it }
                 }
                 when {

@@ -18,8 +18,8 @@ class AiCall(val url: String, val headers: Map<String, String>, val body: JSONOb
 object AiProtocol {
     val MODELS = mapOf("gemini" to "gemini-3.5-flash-lite", "openai" to "gpt-6-luna", "claude" to "claude-haiku-5-5")
 
-    /** [image]: a JPEG in base64. [schema]: the answer must be JSON of this shape. */
-    fun call(provider: String, apiKey: String, prompt: String, image: String? = null, schema: JSONObject? = null): AiCall = when (provider) {
+    /** [image]: a JPEG in base64. [schema]: the answer must be JSON of this shape. [effort]: how much the model thinks first. */
+    fun call(provider: String, apiKey: String, prompt: String, image: String? = null, schema: JSONObject? = null, effort: String = "low"): AiCall = when (provider) {
         "openai" -> AiCall(
             "https://api.openai.com/v1/chat/completions", mapOf("Authorization" to "Bearer $apiKey"),
             JSONObject().put("model", MODELS["openai"]).put("messages", JSONArray().put(JSONObject().put("role", "user").put(
@@ -30,9 +30,9 @@ object AiProtocol {
                 },
             ))).apply {
                 if (schema != null) {
-                    put("reasoning_effort", "low")
+                    put("reasoning_effort", effort)
                     put("response_format", JSONObject().put("type", "json_schema")
-                        .put("json_schema", JSONObject().put("name", "entries").put("strict", true).put("schema", schema)))
+                        .put("json_schema", JSONObject().put("name", "answer").put("strict", true).put("schema", schema)))
                 }
             },
         )
@@ -47,7 +47,7 @@ object AiProtocol {
                     put(JSONObject().put("type", "text").put("text", prompt))
                 },
             ))).apply {
-                if (schema != null) put("output_config", JSONObject().put("effort", "low")
+                if (schema != null) put("output_config", JSONObject().put("effort", effort)
                     .put("format", JSONObject().put("type", "json_schema").put("schema", schema)))
             },
         )
@@ -97,8 +97,8 @@ object AiProtocol {
 
     // ── Reading entries ──
 
-    private fun string(about: String) = JSONObject().put("type", "string").put("description", about)
-    private fun obj(vararg fields: Pair<String, JSONObject>) = JSONObject().put("type", "object")
+    internal fun string(about: String) = JSONObject().put("type", "string").put("description", about)
+    internal fun obj(vararg fields: Pair<String, JSONObject>) = JSONObject().put("type", "object")
         .put("properties", JSONObject().apply { fields.forEach { put(it.first, it.second) } })
         .put("required", JSONArray(fields.map { it.first })).put("additionalProperties", false)
 

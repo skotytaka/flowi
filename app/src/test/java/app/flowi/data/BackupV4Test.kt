@@ -75,6 +75,8 @@ class BackupV4Test {
 
     @Test fun `v4 round trip keeps everything`() = runBlocking {
         richData()
+        val food = db.categoryDao().all().first { !it.isUnallocated }
+        db.categoryDao().update(food.copy(icon = "star"))
         val before = backup.snapshot()
         val json = backup.exportJson()
         assertEquals(BackupFormat.VERSION, JSONObject(json).getInt("version"))
@@ -83,6 +85,7 @@ class BackupV4Test {
         backup.importJson(json)
         val after = backup.snapshot()
         assertEquals(before.copy(settings = emptyMap()), after.copy(settings = emptyMap()))
+        assertEquals("star", after.categories.first { it.id == food.id }.icon)
         assertEquals(1, after.categories.count { it.parentId != null })
         assertEquals("Kyiv, Khreshchatyk", after.txns.first { it.note == "weekly shop" }.place)
     }

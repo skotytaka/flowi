@@ -36,7 +36,8 @@ import java.time.Instant
  * a full .zip backup) and tag ids; categories carry parent_id. Rules and
  * favourites carry their tag ids. Format 3 files have none of these.
  * Format 5 adds rollover and goal fields on categories, rollovers, and debts
- * with their repayments.
+ * with their repayments. A category may carry an icon key (1.0.0); it is
+ * optional, so the format number stays the same.
  *
  * Amounts are integer hundredths in the account's currency, percents integer
  * basis points, rates decimal strings. Secrets (API keys, the auto-backup
@@ -66,6 +67,7 @@ object BackupFormat {
                 c.rolloverTarget?.let { put("rollover_target", it) }; c.rolloverFrom?.let { put("rollover_from", it) }
                 c.goalTargetMinor?.let { put("goal_target_minor", it) }; c.goalDeadline?.let { put("goal_deadline", it) }
                 put("goal_before_minor", c.goalBeforeMinor)
+                if (c.icon.isNotEmpty()) put("icon", c.icon)
             })
         }
         val tagsByTxn = snapshot.txnTags.groupBy({ it.txnId }, { it.tagId })
@@ -208,6 +210,7 @@ object BackupFormat {
                     goalTargetMinor = if (version >= 5 && o.has("goal_target_minor")) o.getLong("goal_target_minor") else null,
                     goalDeadline = if (version >= 5 && o.has("goal_deadline")) o.getString("goal_deadline") else null,
                     goalBeforeMinor = if (version >= 5) o.optLong("goal_before_minor", 0L) else 0L,
+                    icon = o.optString("icon", ""),
                 )
             }
         }

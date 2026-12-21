@@ -20,7 +20,7 @@ import androidx.room.RoomDatabase
         RecurringOccurrenceEntity::class, QuickTemplateEntity::class, TemplateTagEntity::class, SavedFilterEntity::class,
         RolloverEntity::class, DebtEntity::class, DebtPaymentEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class FlowiDatabase : RoomDatabase() {

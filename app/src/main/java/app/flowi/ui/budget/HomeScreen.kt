@@ -18,10 +18,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.picture
 import androidx.compose.material3.*
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
@@ -65,7 +63,6 @@ import app.flowi.ui.dialogs.CategoryDialog
 import app.flowi.ui.dialogs.ConfirmDialog
 import app.flowi.domain.model.HomeBlock
 import app.flowi.domain.model.Money
-import app.flowi.ui.dialogs.IncomeDialog
 import app.flowi.ui.dialogs.SpendDialog
 import app.flowi.ui.plan.GoalLine
 import app.flowi.ui.plan.PlanCard
@@ -73,7 +70,6 @@ import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
 import app.flowi.ui.theme.kBad
-import app.flowi.ui.theme.kGood
 import androidx.compose.foundation.gestures.scrollBy
 import kotlinx.coroutines.delay
 
@@ -86,7 +82,6 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     val summary = ui.summary ?: return
     val period  = ui.period
     val layout  = vm.settings.collectAsState().value.homeLayout
-    var showIncome     by remember { mutableStateOf(false) }
     var showCategory   by remember { mutableStateOf(false) }
     var spendTarget    by remember { mutableStateOf<Long?>(null) }
     var editCategory   by remember { mutableStateOf<Category?>(null) }
@@ -240,24 +235,13 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             item(key = "actions") {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
-                        onClick   = { showIncome = true },
+                        onClick   = { showCategory = true },
                         modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
                         colors    = ButtonDefaults.buttonColors(containerColor = th.cardBg, contentColor = th.fg),
                         shape     = RoundedCornerShape(14.dp),
                         elevation = ButtonDefaults.buttonElevation(0.dp)
                     ) {
-                        Icon(Icons.Default.Add, null, Modifier.size(16.dp), tint = kGood)
-                        Spacer(Modifier.width(6.dp))
-                        Text(t(tr,"add_income"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                    }
-                    Button(
-                        onClick   = { showCategory = true },
-                        modifier  = Modifier.weight(1f).heightIn(min = 46.dp),
-                        colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
-                        shape     = RoundedCornerShape(14.dp),
-                        elevation = ButtonDefaults.buttonElevation(0.dp)
-                    ) {
-                        Icon(Icons.Default.Add, null, Modifier.size(16.dp), tint = th.bg)
+                        Icon(FlowiIcons.Add, null, Modifier.size(16.dp), tint = th.accent)
                         Spacer(Modifier.width(6.dp))
                         Text(t(tr,"add_category"), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                     }
@@ -269,14 +253,12 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
             items(order.toList(), key = { kCatKeyPrefix + it }) { id ->
                 val line = lines[id] ?: return@items
                 val cat  = line.category
-                val modeStrRaw = when (cat.mode) {
+                val modeStr = when (cat.mode) {
                     CategoryMode.PERCENTAGE -> "${Percent.format(cat.valueBps)}%"
                     CategoryMode.MONTHLY    -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_month")}"
                     CategoryMode.ANNUAL     -> "${cat.fixedAmount.shownWhole(sym)}${t(tr,"per_year")}"
                     else                    -> ""
                 }
-                // v0.9.2: savings/fund categories get a small money-bag marker
-                val modeStr    = if (cat.kind == CategoryKind.SAVING) "💰 $modeStrRaw" else modeStrRaw
                 val itemKey    = kCatKeyPrefix + id
                 val isDragging = dragState.draggingKey == itemKey
 
@@ -287,12 +269,12 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                     onClose = { if (openSwipeKey == id) openSwipeKey = null },
                     actions = {
                         SwipeActionButton(
-                            icon = Icons.Default.Edit, label = t(tr,"edit"),
+                            icon = FlowiIcons.Edit, label = t(tr,"edit"),
                             bg = th.accent, fg = th.bg
                         ) { openSwipeKey = null; editCategory = cat }
                         Spacer(Modifier.width(8.dp))
                         SwipeActionButton(
-                            icon = Icons.Default.Delete, label = t(tr,"delete"),
+                            icon = FlowiIcons.Delete, label = t(tr,"delete"),
                             bg = kBad, fg = Color.White
                         ) { openSwipeKey = null; deleteCategory = cat }
                     },
@@ -352,6 +334,9 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                         onSpendChild = { spendTarget = it },
                         carried    = line.carried,
                         goal       = plan?.goals?.get(id)?.let { g -> { GoalLine(g, lang, th, tr, sym) } },
+                        icon       = cat.picture,
+                        saving     = cat.kind == CategoryKind.SAVING,
+                        childIcon  = { ui.data.category(it)?.picture },
                     )
                 }
             }
@@ -367,6 +352,7 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                         th       = th,
                         tr       = tr,
                         onSpend  = { spendTarget = unalloc.category.id },
+                        icon     = unalloc.category.picture,
                         modifier = Modifier.animateItem()
                     )
                 }
@@ -393,7 +379,6 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     if (addAccount) AccountDialog(null, vm, ui.currency, lang, th, tr) { addAccount = false }
     accountDialog?.let { a -> AccountDialog(a, vm, ui.currency, lang, th, tr) { accountDialog = null } }
     if (manageAccounts) ManageAccountsDialog(vm, ui.currency, th, tr, onEdit = { accountDialog = it }) { manageAccounts = false }
-    if (showIncome)   IncomeDialog(vm, lang, tr, th) { showIncome = false }
     if (showCategory) CategoryDialog(null, vm, tr, th, sym, lang) { showCategory = false }
     editCategory?.let { c ->
         CategoryDialog(c, vm, tr, th, sym, lang) { editCategory = null }

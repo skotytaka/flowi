@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -23,6 +24,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import app.flowi.ui.icons.FlowiIcons
+import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -141,28 +145,28 @@ private fun Bar(label: String, amount: Money, top: Long, color: Color, th: AppTh
 
 @Composable
 private fun NotesCard(x: InsightsData, data: BudgetData, raw: BudgetData, lang: String, th: AppThemeData, tr: Map<String, String>, sym: String) {
-    @Composable fun note(icon: String, text: String) = Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(icon, fontSize = 15.sp)
+    @Composable fun note(icon: ImageVector, text: String) = Row(Modifier.fillMaxWidth().heightIn(min = 24.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(icon, null, tint = th.accent, modifier = Modifier.size(19.dp))
         Text(text, color = th.fg, fontSize = 13.sp, lineHeight = 19.sp, modifier = Modifier.weight(1f))
     }
     InsightCard(t(tr, "ins_notes"), th) {
         if (x.biggest.isNotEmpty()) {
             val list = ArrayList<String>()
             for (b in x.biggest) list += "{c} {a}".fill("c", catPath(data, b.categoryId, tr)).fill("a", b.now.shown(sym))
-            note("🏆", t(tr, "ins_biggest").replace("{list}", list.joinToString(" · ")))
+            note(FlowiIcons.Podium, t(tr, "ins_biggest").replace("{list}", list.joinToString(" · ")))
         }
         x.unusual.forEach { u ->
             val name = u.txn.description.trim().ifEmpty { catPath(data, u.txn.categoryId, tr) }
-            note("❗", t(tr, "ins_unusual").fill("amount", u.txn.amount.shown(sym)).fill("usual", u.usual.shown(sym)).fill("name", name).fill("date", u.txn.date))
+            note(FlowiIcons.Warning, t(tr, "ins_unusual").fill("amount", u.txn.amount.shown(sym)).fill("usual", u.usual.shown(sym)).fill("name", name).fill("date", u.txn.date))
         }
         x.raised.forEach { r ->
             val cur = raw.account(r.txn.accountId)?.currency
             val name = r.txn.description.trim().ifEmpty { catPath(data, r.txn.categoryId, tr) }
-            note("📈", t(tr, "ins_raised").fill("before", if (cur != null) r.before.inCurrency(cur) else r.before.shown(sym))
+            note(FlowiIcons.Invest, t(tr, "ins_raised").fill("before", if (cur != null) r.before.inCurrency(cur) else r.before.shown(sym))
                 .fill("now", if (cur != null) r.txn.amount.inCurrency(cur) else r.txn.amount.shown(sym)).fill("name", name))
         }
         x.longestStreak?.let { s ->
-            note("🌿", plural(tr, "ins_streak", s.days).fill("from", dayLabel(s.from, lang)).fill("to", dayLabel(s.to, lang)))
+            note(FlowiIcons.Leaf, plural(tr, "ins_streak", s.days).fill("from", dayLabel(s.from, lang)).fill("to", dayLabel(s.to, lang)))
         }
         Text(t(tr, "ins_local"), color = th.fg.copy(alpha = 0.55f), fontSize = 11.sp, lineHeight = 15.sp)
     }

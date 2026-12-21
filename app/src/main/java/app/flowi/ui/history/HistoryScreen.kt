@@ -16,9 +16,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Clear
-import androidx.compose.material.icons.filled.Search
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.picture
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.ImeAction
 import app.flowi.domain.model.Transfer
@@ -88,10 +87,10 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
             OutlinedTextField(
                 value = filter.text, onValueChange = { vm.historyFilter.value = filter.copy(text = it) },
                 placeholder = { Text(t(tr, "search_hint"), color = th.fg.copy(alpha = 0.45f), fontSize = 14.sp, maxLines = 1) },
-                leadingIcon = { Icon(Icons.Default.Search, null, tint = th.fg.copy(alpha = 0.5f)) },
+                leadingIcon = { Icon(FlowiIcons.Search, null, tint = th.fg.copy(alpha = 0.5f)) },
                 trailingIcon = if (filter.text.isNotEmpty()) ({
                     IconButton(onClick = { vm.historyFilter.value = filter.copy(text = "") }) {
-                        Icon(Icons.Default.Clear, t(tr, "filter_clear"), tint = th.fg.copy(alpha = 0.6f))
+                        Icon(FlowiIcons.Close, t(tr, "filter_clear"), tint = th.fg.copy(alpha = 0.6f))
                     }
                 }) else null,
                 singleLine = true, colors = otfColors(th), shape = RoundedCornerShape(14.dp),
@@ -110,7 +109,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
             Row(Modifier.horizontalScroll(rememberScrollState()).padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 saved.forEach { f ->
                     val on = filter == f.filter
-                    Pill("★ ${f.name}", on, th) { vm.historyFilter.value = if (on) TxnFilter(kind = filter.kind) else f.filter }
+                    Pill(f.name, on, th, FlowiIcons.Star) { vm.historyFilter.value = if (on) TxnFilter(kind = filter.kind) else f.filter }
                 }
                 Pill(t(tr, "edit"), false, th) { managing = true }
             }
@@ -154,8 +153,9 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                             val x = row.txn
                             HistoryRow(
                                 title       = if (x.isIncome) x.source else catPath(data, x.categoryId, tr),
-                                // v0.9.3: parts of a split expense are marked with ⇄
-                                subtitle    = (if (x.splitGroup.isNotBlank()) "⇄ " else "") + accountPrefix(x) +
+                                icon        = if (x.isIncome) FlowiIcons.Income else data.category(x.categoryId)?.picture ?: FlowiIcons.Tag,
+                                split       = x.splitGroup.isNotBlank(),
+                                subtitle    = accountPrefix(x) +
                                               (if (x.isIncome) "" else "${x.description.ifBlank { "—" }} · ") + shownDate(x.date) +
                                               tagSuffix(x) + placeSuffix(x) + noteSuffix(x),
                                 amountText  = x.amount.inCurrency(accountCur(x), if (x.isIncome) "+" else "−"),
@@ -170,6 +170,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                         is HistoryEntry.Move -> {
                             val trf = row.transfer
                             HistoryRow(
+                                icon        = FlowiIcons.Swap,
                                 title       = "${accName(trf.fromAccountId)} ${flowArrow()} ${accName(trf.toAccountId)}",
                                 subtitle    = "${trf.note.ifBlank { "—" }} · ${shownDate(trf.date)}",
                                 amountText  = trf.amountText(

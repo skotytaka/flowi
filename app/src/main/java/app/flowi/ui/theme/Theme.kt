@@ -6,6 +6,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.TextFieldColors
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 
 // ── Theme ─────────────────────────────────────────────────────────────────────
 // AppThemeData bundles all colors for the active theme in one place.
@@ -30,9 +31,14 @@ val kThemes = mapOf(
 
 val kThemeKeys = listOf("matcha", "black", "sakura", "cruel_angel", "mandarin")
 
-/** v0.9.3: the app avatar follows the theme — white logo on the white theme. */
-fun flowiLogoRes(themeName: String): Int =
-    if (themeName == "matcha") R.drawable.flowi_icon_white else R.drawable.flowi_icon
+/** The app avatar of each theme. */
+fun flowiLogoRes(themeName: String): Int = when (themeName) {
+    "matcha"      -> R.drawable.flowi_icon_white
+    "sakura"      -> R.drawable.flowi_icon_sakura
+    "cruel_angel" -> R.drawable.flowi_icon_cruel_angel
+    "mandarin"    -> R.drawable.flowi_icon_mandarin
+    else          -> R.drawable.flowi_icon
+}
 
 // Semantic colors shared by every theme
 val kGood = Color(0xFF34C759)   // income / positive
@@ -46,12 +52,30 @@ fun spendStatusColor(status: Int, th: AppThemeData): Color = when (status) {
     else -> th.accent
 }
 
-// Palette used by charts and category color dots
-val kChartColors = listOf(
-    Color(0xFF4E79A7), Color(0xFFF28E2B), Color(0xFFE15759), Color(0xFF76B7B2),
-    Color(0xFF59A14F), Color(0xFFEDC948), Color(0xFFB07AA1), Color(0xFFFF9DA7),
-    Color(0xFF9C755F), Color(0xFFBAB0AC)
+// Shades of charts and accounts: hue steps away from the accent, and a lightness for light and for dark themes
+private val kShades = listOf(
+    Triple(0f, 0f, 0f), Triple(26f, 0.40f, 0.72f), Triple(-26f, 0.33f, 0.50f), Triple(8f, 0.60f, 0.86f), Triple(-42f, 0.46f, 0.68f),
+    Triple(42f, 0.32f, 0.52f), Triple(-12f, 0.24f, 0.42f), Triple(18f, 0.50f, 0.78f), Triple(-34f, 0.58f, 0.84f), Triple(34f, 0.24f, 0.46f),
 )
+
+/**
+ * Ten colors that belong to this theme, the accent first, for charts and
+ * accounts. An account stores its place in this list, so its color follows the theme.
+ */
+fun AppThemeData.shades(): List<Color> {
+    val max = maxOf(accent.red, accent.green, accent.blue)
+    val d = max - minOf(accent.red, accent.green, accent.blue)
+    val hue = when {
+        d == 0f -> 0f
+        max == accent.red -> 60f * ((accent.green - accent.blue) / d)
+        max == accent.green -> 60f * ((accent.blue - accent.red) / d + 2f)
+        else -> 60f * ((accent.red - accent.green) / d + 4f)
+    }
+    val light = bg.luminance() > 0.5f
+    return kShades.mapIndexed { i, (step, onLight, onDark) ->
+        if (i == 0) accent else Color.hsl((hue + step + 720f) % 360f, 0.62f, if (light) onLight else onDark)
+    }
+}
 
 // Themed colors for OutlinedTextField, used by every dialog
 @Composable

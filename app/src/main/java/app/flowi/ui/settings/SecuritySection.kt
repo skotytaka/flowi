@@ -1,5 +1,6 @@
 package app.flowi.ui.settings
 
+import app.flowi.ui.icons.FlowiIcons
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -54,7 +55,7 @@ fun SecuritySection(th: AppThemeData, tr: Map<String, String>) {
     var info by remember { mutableStateOf<String?>(null) }
 
     AccordionSection(
-        title    = t(tr, "security"),
+        icon = FlowiIcons.Lock, title    = t(tr, "security"),
         subtitle = t(tr, if (cfg.lockEnabled) "lock_on" else "lock_off"),
         expanded = expanded,
         th       = th,

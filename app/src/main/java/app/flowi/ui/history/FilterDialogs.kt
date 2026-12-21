@@ -10,10 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.KeyboardArrowUp
+import app.flowi.ui.icons.FlowiIcons
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -163,12 +160,12 @@ fun SavedFiltersDialog(vm: BudgetViewModel, th: AppThemeData, tr: Map<String, St
                             Text(f.name, color = th.fg, modifier = Modifier.fillMaxWidth())
                         }
                         IconButton(onClick = { vm.moveFilter(f.id, -1) }, enabled = i > 0) {
-                            Icon(Icons.Default.KeyboardArrowUp, t(tr, "move_up"), tint = th.fg.copy(alpha = if (i > 0) 0.7f else 0.2f))
+                            Icon(FlowiIcons.Up, t(tr, "move_up"), tint = th.fg.copy(alpha = if (i > 0) 0.7f else 0.2f))
                         }
                         IconButton(onClick = { vm.moveFilter(f.id, 1) }, enabled = i < saved.lastIndex) {
-                            Icon(Icons.Default.KeyboardArrowDown, t(tr, "move_down"), tint = th.fg.copy(alpha = if (i < saved.lastIndex) 0.7f else 0.2f))
+                            Icon(FlowiIcons.Down, t(tr, "move_down"), tint = th.fg.copy(alpha = if (i < saved.lastIndex) 0.7f else 0.2f))
                         }
-                        IconButton(onClick = { vm.deleteFilter(f.id) }) { Icon(Icons.Default.Delete, t(tr, "delete"), tint = kBad) }
+                        IconButton(onClick = { vm.deleteFilter(f.id) }) { Icon(FlowiIcons.Delete, t(tr, "delete"), tint = kBad) }
                     }
                 }
                 if (saved.isEmpty()) Text(t(tr, "no_items"), color = th.fg.copy(alpha = 0.6f))

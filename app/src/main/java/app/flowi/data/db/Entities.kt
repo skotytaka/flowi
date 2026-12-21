@@ -20,6 +20,8 @@ import androidx.room.PrimaryKey
  *
  * Schema v4 (Phase 5): v3 plus rollover and goal columns on category,
  * rollover_entry, debt and debt_payment.
+ *
+ * Schema v5 (1.0.0): v4 plus the icon of a category.
  */
 
 /**
@@ -72,6 +74,8 @@ data class CategoryEntity(
     @ColumnInfo(name = "goal_target_minor") val goalTargetMinor: Long? = null,
     @ColumnInfo(name = "goal_deadline") val goalDeadline: String? = null,
     @ColumnInfo(name = "goal_before_minor") val goalBeforeMinor: Long = 0,
+    /** A key of the icon set; empty = the app picks one that fits the name. */
+    val icon: String = "",
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
 }

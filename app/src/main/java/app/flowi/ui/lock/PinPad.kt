@@ -1,5 +1,7 @@
 package app.flowi.ui.lock
 
+import app.flowi.ui.icons.FlowiIcons
+import androidx.compose.material3.Icon
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
@@ -78,7 +80,7 @@ fun PinPad(
                 Box(Modifier.weight(1f).aspectRatio(1.25f), contentAlignment = Alignment.Center) { bottomStart?.invoke() }
                 PadKey(th, enabled, Modifier.weight(1f), onClick = { onDigit('0') }) { DigitText('0', th) }
                 PadKey(th, enabled, Modifier.weight(1f).semantics { contentDescription = deleteLabel }, filled = false, onClick = onDelete) {
-                    Text("⌫", color = th.fg, fontSize = 22.sp)
+                    Icon(FlowiIcons.Backspace, null, tint = th.fg, modifier = Modifier.size(26.dp))
                 }
             }
         }

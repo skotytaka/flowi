@@ -44,7 +44,11 @@ import app.flowi.domain.model.EntryExtras
 import app.flowi.domain.model.EntryDraft
 import app.flowi.domain.model.Money
 import app.flowi.domain.csv.CsvExportOptions
+import app.flowi.data.ai.CsvTidy
+import app.flowi.ui.csv.CsvAiNotice
+import app.flowi.ui.csv.CsvConsentText
 import app.flowi.ui.csv.CsvExportFields
+import app.flowi.ui.csv.CsvHelp
 import app.flowi.ui.csv.CsvImportContent
 import androidx.compose.foundation.layout.Box
 import app.flowi.domain.model.HomeBlock
@@ -70,6 +74,18 @@ import androidx.compose.runtime.collectAsState
 import app.flowi.ui.strings.kT
 import app.flowi.ui.theme.kThemes
 import kotlinx.coroutines.runBlocking
+import app.flowi.data.ai.Analysis
+import app.flowi.data.ai.Finding
+import app.flowi.data.ai.Tip
+import app.flowi.data.ai.Tone
+import app.flowi.ui.entry.EntryContent
+import app.flowi.ui.entry.EntryForm
+import app.flowi.ui.icons.FlowiIcons
+import app.flowi.ui.icons.IconGrid
+import app.flowi.ui.stats.AnalysisContent
+import app.flowi.ui.stats.AnalysisState
+import app.flowi.ui.stats.MonthFacts
+import androidx.compose.ui.test.hasContentDescription
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -152,6 +168,33 @@ class ScreensSmokeTest {
         }
     }
 
+    /** The inside of the entry window as an expense and as an income, and the icons to choose from. */
+    private var addOnly by mutableStateOf(false)
+    private var iconsOnly by mutableStateOf(false)
+
+    @Composable private fun AddParts(th: AppThemeData, tr: Map<String, String>) {
+        val vm: BudgetViewModel = viewModel(factory = flowiViewModelFactory { BudgetViewModel(it) })
+        val data by vm.data.collectAsState()
+        val food = data.categories.firstOrNull { it.name == "Food" } ?: return
+        val forms = remember { listOf(EntryForm(false, food.id, null), EntryForm(true, food.id, null)) }
+        Column(Modifier.fillMaxSize().background(th.cardBg).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            if (iconsOnly) IconGrid("food", th.accent, th, tr, automatic = FlowiIcons.Food) {}
+            else forms.forEach { EntryContent(it, data.accounts.first().id, {}, vm, data, data.spendable, settings.language, tr, th, "€", onSplit = {}, onTransfer = {}) }
+        }
+    }
+
+    /** Every step of the AI analysis. */
+    private var analysis by mutableStateOf<AnalysisState?>(null)
+    private val analysed = AnalysisState.Done(
+        Analysis(
+            "You are on track: about half of the income is still there after two thirds of the month.", Tone.GOOD,
+            listOf(Finding("Rent took 600.00 €, as planned.", Tone.NEUTRAL), Finding("Food is ahead of the pace: 82% used, 68% of the month gone.", Tone.WATCH)),
+            listOf(Finding("Weekend shopping is twice as expensive as on weekdays.", Tone.WATCH)),
+            listOf(Finding("At this pace about 310 € stay at the end of the month, an estimate.", Tone.GOOD)),
+            listOf(Tip("Put 150 € into Holiday now", "It is already yours to set aside and brings the goal two months closer."), Tip("Keep Food under 12 € a day", "That is enough to end the month inside its budget.")),
+        ), "Claude",
+    )
+
     /** The first-start pages and the Home layout editor. */
     private var startOnly by mutableStateOf(false)
 
@@ -171,6 +214,19 @@ class ScreensSmokeTest {
         Column(Modifier.fillMaxSize().background(th.bg)) {
             CsvImportContent(file, vm, settings.language, th, tr, Modifier.weight(2f), {}) {}
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState())) { CsvExportFields(CsvExportOptions(), settings.language, th, tr) {} }
+        }
+    }
+
+    /** The help for tables, the question before sending, and what the AI left out. */
+    private var csvHelpOnly by mutableStateOf(false)
+
+    @Composable private fun CsvHelpParts(th: AppThemeData, tr: Map<String, String>) {
+        val vm: BudgetViewModel = viewModel(factory = flowiViewModelFactory { BudgetViewModel(it) })
+        val data by vm.data.collectAsState()
+        Column(Modifier.fillMaxSize().background(th.cardBg).verticalScroll(rememberScrollState()).padding(16.dp)) {
+            CsvHelp(CsvTidy.ownPrompt(data), "Gemini", th, tr, {}) {}
+            CsvConsentText("Gemini", th, tr)
+            CsvAiNotice(12, listOf(CsvTidy.Line(1, listOf("Statement")), CsvTidy.Line(14, listOf("Total", "120,00"))), th, tr) {}
         }
     }
 
@@ -217,7 +273,8 @@ class ScreensSmokeTest {
         rule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 FlowiThemed(settings) { th, tr ->
-                    if (startOnly) StartParts(th, tr) else if (csvOnly) CsvParts(th, tr) else if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
+                    analysis?.let { a -> Box(Modifier.fillMaxSize().background(th.bg)) { AnalysisContent(a, MonthFacts(Money(2000_00), Money(645_90), 21, 31), "Claude", th, tr, "€", onRun = {}, onAgain = {}) } } ?:
+                    if (addOnly) AddParts(th, tr) else if (startOnly) StartParts(th, tr) else if (csvOnly) CsvParts(th, tr) else if (csvHelpOnly) CsvHelpParts(th, tr) else if (smartOnly) SmartParts(th, tr) else if (planOnly) PlanParts(th, tr) else if (fieldsOnly) EntryFields(th, tr) else FlowiApp(settings, th, tr)
                 }
             }
         }
@@ -238,10 +295,29 @@ class ScreensSmokeTest {
             settings = settings.copy(language = lang)
             fontScale = font
             tap("budget")
+            // both buttons open their choices, one at a time, and close them again
+            fun button(key: String) = rule.onNode(hasContentDescription(s(key)) and hasClickAction())
+            button("add_entry").performClick()
+            rule.onNode(hasText(s("add_expense")) and hasClickAction()).assertExists()
+            shot("menu_add_$lang")
+            button("smart_open").performClick()
+            rule.waitForIdle()
+            rule.onNode(hasText(s("add_expense")) and hasClickAction()).assertDoesNotExist()
+            rule.onNode(hasText(s("smart_receipt")) and hasClickAction()).assertExists()
+            shot("menu_ai_$lang")
+            button("close").performClick()
+            rule.waitForIdle()
+            rule.onNode(hasText(s("smart_receipt")) and hasClickAction()).assertDoesNotExist()
+            tap("settings")
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(s("ai_settings")))
+            shot("settings_middle_$lang")
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("Flowi v", substring = true))
+            shot("settings_end_$lang")
+            tap("budget")
             // the list builds only what is on the screen
-            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("★ ", substring = true) and hasClickAction())
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("3.50", substring = true) or hasText("3,50", substring = true) or hasText("٣٫٥٠", substring = true))
             shot("home_middle_$lang")
-            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText("🎯", substring = true))
+            rule.onNode(hasScrollToIndexAction()).performScrollToNode(hasText(s("goal_progress").substringBefore("{").trim().ifEmpty { "500" }, substring = true))
             shot("home_scrolled_$lang")
             tap("stats")
             rule.onAllNodes(hasText(s("ins_compare"))).onLast().performScrollTo()
@@ -259,6 +335,20 @@ class ScreensSmokeTest {
             rule.onAllNodes(hasText(s("debt_remind"))).onLast().performScrollTo()
             shot("plan_end_$lang")
             planOnly = false
+            addOnly = true
+            shot("add_$lang")
+            iconsOnly = true
+            rule.onAllNodes(hasContentDescription(s("icon_auto"))).onLast().assertExists()
+            shot("icons_$lang")
+            iconsOnly = false
+            addOnly = false
+            listOf("intro" to AnalysisState.Intro, "failed" to AnalysisState.Failed("ai_err_quota", "HTTP 429"), "done" to analysed).forEach { (name, state) ->
+                analysis = state
+                shot("ai_${name}_$lang")
+            }
+            rule.onAllNodes(hasText(s("ai_again"))).onLast().performScrollTo()
+            shot("ai_done_end_$lang")
+            analysis = null
             smartOnly = true
             shot("smart_$lang")
             rule.onAllNodes(hasText(s("smart_need_category"))).onLast().performScrollTo()
@@ -274,6 +364,13 @@ class ScreensSmokeTest {
             rule.onAllNodes(hasText(s("csv_bad_date"), substring = true)).onLast().performScrollTo()
             shot("csv_preview_$lang")
             csvOnly = false
+            csvHelpOnly = true
+            shot("csv_help_$lang")
+            rule.onAllNodes(hasText(s("csv_help_paste"))).onLast().performScrollTo()
+            shot("csv_help_prompt_$lang")
+            rule.onAllNodes(hasText(s("csv_ai_original"))).onLast().performScrollTo()
+            shot("csv_help_end_$lang")
+            csvHelpOnly = false
             startOnly = true
             repeat(ONBOARDING_PAGES) { page ->
                 shot("start${page}_$lang")

@@ -4,6 +4,8 @@ package app.flowi.ui.settings
 
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.material3.IconButton
 import app.flowi.ui.components.Text
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,9 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.Delete
+import app.flowi.ui.icons.FlowiIcons
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -76,9 +76,6 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
     var showConverter by remember { mutableStateOf(false) }
     if (showConverter) ConverterDialog(ratesVm, th, tr) { showConverter = false }
     val apiKey by vm.apiKey.collectAsState()
-    // What is being typed; the saved (encrypted) key is shown until then
-    var keyField by remember { mutableStateOf<String?>(null) }
-    val keyShown = keyField ?: apiKey
     val sym = Currencies.symbol(st.currency)
     var langExpanded     by remember { mutableStateOf(false) }
     var themeExpanded    by remember { mutableStateOf(false) }
@@ -91,65 +88,16 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
 
     LazyColumn(
         Modifier.fillMaxSize().padding(horizontal = 16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp),
         contentPadding = PaddingValues(top = 6.dp, bottom = 24.dp)
     ) {
 
-        item(key = "language") {
-            AccordionSection(
-                title    = t(tr, "language"),
-                subtitle = kLanguageNames[st.language] ?: st.language,
-                expanded = langExpanded,
-                th       = th,
-                onToggle = { langExpanded = !langExpanded }
-            ) {
-                kLanguageNames.forEach { (code, name) ->
-                    SquareOptionRow(label = name, selected = st.language == code, th = th) {
-                        vm.setLanguage(code)
-                    }
-                }
-            }
-        }
-
-        item(key = "theme") {
-            AccordionSection(
-                title    = t(tr, "theme"),
-                subtitle = t(tr, "theme_${st.theme}", st.theme),
-                expanded = themeExpanded,
-                th       = th,
-                onToggle = { themeExpanded = !themeExpanded }
-            ) {
-                kThemeKeys.forEach { key ->
-                    val preview = kThemes.getValue(key)
-                    SquareOptionRow(
-                        label    = t(tr, "theme_$key", key),
-                        selected = st.theme == key,
-                        th       = th,
-                        trailing = {
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Box(
-                                    Modifier.size(16.dp)
-                                        .background(preview.bg, RoundedCornerShape(4.dp))
-                                        .border(1.dp, th.fg.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                                )
-                                Box(Modifier.size(16.dp).background(preview.accent, RoundedCornerShape(4.dp)))
-                                Box(
-                                    Modifier.size(16.dp)
-                                        .background(preview.cardBg, RoundedCornerShape(4.dp))
-                                        .border(1.dp, th.fg.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
-                                )
-                            }
-                        }
-                    ) { vm.setTheme(key) }
-                }
-            }
-        }
-
-        item(key = "homeLayout") { HomeLayoutSection(st.homeLayout, th, tr) { vm.setHomeLayout(it) } }
+        item(key = "h_set_money") { GroupTitle(t(tr, "set_money"), th) }
 
         item(key = "currency") {
             AccordionSection(
                 title    = t(tr, "main_currency"),
+                icon     = FlowiIcons.Coins,
                 subtitle = "${st.currency} (${Currencies.symbol(st.currency)}) · ${Currencies.displayName(st.currency, st.language)}",
                 expanded = currExpanded,
                 th       = th,
@@ -166,17 +114,11 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
         }
 
-        item(key = "rates") { RatesSection(ratesVm, th, tr) { showConverter = true } }
-
-        item(key = "recurring") { RecurringSection(budgetVm, st.language, th, tr) }
-
-        item(key = "tags") { TagsSection(budgetVm, th, tr, sym) }
-
-        item(key = "notifications") { NotificationsSection(vm, th, tr) }
 
         item(key = "resetDay") {
             AccordionSection(
                 title    = t(tr, "month_reset_day"),
+                icon     = FlowiIcons.Calendar,
                 subtitle = "${t(tr, "day")} ${st.monthResetDay}",
                 expanded = resetDayExpanded,
                 th       = th,
@@ -219,7 +161,112 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
         }
 
+
+        item(key = "recurring") { RecurringSection(budgetVm, st.language, th, tr) }
+
+
+        item(key = "tags") { TagsSection(budgetVm, th, tr, sym) }
+
+
+        item(key = "rates") { RatesSection(ratesVm, th, tr) { showConverter = true } }
+
+
+        item(key = "h_set_look") { GroupTitle(t(tr, "set_look"), th) }
+
+        item(key = "language") {
+            AccordionSection(
+                title    = t(tr, "language"),
+                icon     = FlowiIcons.Globe,
+                subtitle = kLanguageNames[st.language] ?: st.language,
+                expanded = langExpanded,
+                th       = th,
+                onToggle = { langExpanded = !langExpanded }
+            ) {
+                kLanguageNames.forEach { (code, name) ->
+                    SquareOptionRow(label = name, selected = st.language == code, th = th) {
+                        vm.setLanguage(code)
+                    }
+                }
+            }
+        }
+
+
+        item(key = "theme") {
+            AccordionSection(
+                title    = t(tr, "theme"),
+                icon     = FlowiIcons.Palette,
+                subtitle = t(tr, "theme_${st.theme}", st.theme),
+                expanded = themeExpanded,
+                th       = th,
+                onToggle = { themeExpanded = !themeExpanded }
+            ) {
+                kThemeKeys.forEach { key ->
+                    val preview = kThemes.getValue(key)
+                    SquareOptionRow(
+                        label    = t(tr, "theme_$key", key),
+                        selected = st.theme == key,
+                        th       = th,
+                        trailing = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Box(
+                                    Modifier.size(16.dp)
+                                        .background(preview.bg, RoundedCornerShape(4.dp))
+                                        .border(1.dp, th.fg.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                )
+                                Box(Modifier.size(16.dp).background(preview.accent, RoundedCornerShape(4.dp)))
+                                Box(
+                                    Modifier.size(16.dp)
+                                        .background(preview.cardBg, RoundedCornerShape(4.dp))
+                                        .border(1.dp, th.fg.copy(alpha = 0.2f), RoundedCornerShape(4.dp))
+                                )
+                            }
+                        }
+                    ) { vm.setTheme(key) }
+                }
+            }
+        }
+
+
+        item(key = "homeLayout") { HomeLayoutSection(st.homeLayout, th, tr) { vm.setHomeLayout(it) } }
+
+
+        item(key = "h_set_app") { GroupTitle(t(tr, "set_app"), th) }
+
+        // ── v0.9: AI analysis provider + API key ──
+        item(key = "ai") {
+            AccordionSection(
+                title    = t(tr, "ai_settings"),
+                icon     = FlowiIcons.Spark,
+                subtitle = (kAiProviders[st.aiProvider] ?: st.aiProvider) +
+                           " · " + t(tr, if (apiKey.isBlank()) "ai_key_missing" else "ai_key_saved"),
+                expanded = aiExpanded,
+                th       = th,
+                onToggle = { aiExpanded = !aiExpanded }
+            ) {
+                Text(
+                    t(tr, "ai_key_hint"),
+                    fontSize = 12.sp,
+                    color    = th.fg.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(bottom = 8.dp)
+                )
+                SquareSegmented(
+                    options     = kAiProviders.map { (k, v) -> k to v },
+                    selectedKey = st.aiProvider,
+                    th          = th
+                ) { vm.setAiProvider(it) }
+                Spacer(Modifier.height(10.dp))
+                ApiKeyField(apiKey, th, tr) { vm.saveApiKey(it) }
+            }
+        }
+
+
+        item(key = "notifications") { NotificationsSection(vm, th, tr) }
+
+
         item(key = "security") { SecuritySection(th, tr) }
+
+
+        item(key = "h_set_data") { GroupTitle(t(tr, "set_data"), th) }
 
         // ── v0.9.1: backup — export / import all data as a JSON file ──
         item(key = "backup") {
@@ -279,6 +326,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
 
             AccordionSection(
                 title    = t(tr, "backup"),
+                icon     = FlowiIcons.Shield,
                 subtitle = t(tr, "backup_sub"),
                 expanded = backupExpanded,
                 th       = th,
@@ -353,6 +401,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
         }
 
+
         // ── 1.0: automatic backup to a folder the user picks ──
         item(key = "autoBackup") {
             val ab by vm.autoBackup.collectAsState()
@@ -369,6 +418,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
 
             AccordionSection(
                 title    = t(tr, "auto_backup"),
+                icon     = FlowiIcons.Refresh,
                 subtitle = t(tr, "freq_${ab.frequency.key}") +
                            (ab.lastSuccess?.let { " · ${time(it)}" } ?: ""),
                 expanded = autoExpanded,
@@ -439,53 +489,20 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
             }
         }
 
-        // ── v0.9: AI analysis provider + API key ──
-        item(key = "ai") {
-            AccordionSection(
-                title    = t(tr, "ai_settings"),
-                subtitle = (kAiProviders[st.aiProvider] ?: st.aiProvider) +
-                           if (keyShown.isBlank()) "" else " ✓",
-                expanded = aiExpanded,
-                th       = th,
-                onToggle = { aiExpanded = !aiExpanded }
-            ) {
-                Text(
-                    t(tr, "ai_key_hint"),
-                    fontSize = 12.sp,
-                    color    = th.fg.copy(alpha = 0.5f),
-                    modifier = Modifier.padding(bottom = 8.dp)
-                )
-                SquareSegmented(
-                    options     = kAiProviders.map { (k, v) -> k to v },
-                    selectedKey = st.aiProvider,
-                    th          = th
-                ) { vm.setAiProvider(it) }
-                Spacer(Modifier.height(10.dp))
-                OutlinedTextField(
-                    value = keyShown,
-                    onValueChange = { keyField = it; vm.setApiKey(it) },
-                    label = { Text(t(tr, "ai_api_key")) },
-                    singleLine = true,
-                    colors = otfColors(th),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    trailingIcon = {
-                        // v0.9.1: one tap wipes the stored key
-                        if (keyShown.isNotEmpty()) {
-                            IconButton(onClick = { keyField = ""; vm.setApiKey("") }) {
-                                Icon(Icons.Default.Delete, t(tr, "delete"), Modifier.size(20.dp), tint = kBad.copy(alpha = 0.8f))
-                            }
-                        }
-                    }
-                )
-            }
-        }
 
         item(key = "csv") { app.flowi.ui.csv.CsvSection(budgetVm, st.language, th, tr) }
+
+
+        item(key = "data") {
+            DeleteDataSection(vm, st.language, sym, th, tr)
+        }
+
+        item(key = "h_about") { Spacer(Modifier.height(8.dp)) }
 
         item(key = "about") {
             AccordionSection(
                 title    = t(tr, "about"),
+                icon     = FlowiIcons.Info,
                 subtitle = "Flowi v${BuildConfig.VERSION_NAME}",
                 expanded = aboutExpanded,
                 th       = th,
@@ -494,12 +511,55 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                 AboutContent(th, tr, flowiLogoRes(st.theme))
             }
         }
-
-        item(key = "data") {
-            DeleteDataSection(vm, st.language, sym, th, tr)
-        }
     }
 
+}
+
+@Composable
+private fun GroupTitle(text: String, th: AppThemeData) = Text(
+    text, color = th.fg.copy(alpha = 0.6f), fontSize = 13.sp, fontWeight = FontWeight.SemiBold,
+    modifier = Modifier.padding(start = 6.dp, top = 14.dp, bottom = 2.dp).semantics { heading() },
+)
+
+/**
+ * The API key. Typing changes nothing: the button saves it, and a saved key is
+ * shown as saved, with its last characters only.
+ */
+@Composable
+fun ApiKeyField(saved: String, th: AppThemeData, tr: Map<String, String>, save: suspend (String) -> Unit) {
+    val scope = rememberCoroutineScope()
+    var editing by remember { mutableStateOf(false) }
+    var typed by remember { mutableStateOf("") }
+    if (saved.isNotEmpty() && !editing) {
+        Row(
+            Modifier.fillMaxWidth().background(kGood.copy(alpha = 0.12f), RoundedCornerShape(12.dp)).padding(start = 14.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Icon(FlowiIcons.Check, null, Modifier.size(22.dp), tint = kGood)
+            Column(Modifier.weight(1f)) {
+                Text(t(tr, "ai_key_saved"), color = th.fg, fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                // short texts are not real keys: showing their end would show too much of them
+                Text("••••••••" + if (saved.length >= 16) saved.takeLast(4) else "", color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp)
+            }
+            IconButton(onClick = { typed = ""; editing = true }) { Icon(FlowiIcons.Edit, t(tr, "edit"), Modifier.size(20.dp), tint = th.fg.copy(alpha = 0.7f)) }
+            IconButton(onClick = { scope.launch { save("") } }) { Icon(FlowiIcons.Delete, t(tr, "delete"), Modifier.size(20.dp), tint = kBad.copy(alpha = 0.8f)) }
+        }
+        return
+    }
+    OutlinedTextField(
+        value = typed, onValueChange = { typed = it }, label = { Text(t(tr, "ai_api_key")) }, singleLine = true,
+        colors = otfColors(th), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth(),
+    )
+    Row(Modifier.fillMaxWidth().padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (editing) TextButton(onClick = { typed = ""; editing = false }) { Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f)) }
+        Button(
+            onClick = { scope.launch { save(typed.trim()); typed = ""; editing = false } }, enabled = typed.isNotBlank(),
+            modifier = Modifier.weight(1f).heightIn(min = 48.dp), shape = RoundedCornerShape(12.dp),
+            colors = ButtonDefaults.buttonColors(
+                containerColor = th.accent, contentColor = th.bg, disabledContainerColor = th.fg.copy(alpha = 0.08f), disabledContentColor = th.fg.copy(alpha = 0.4f),
+            ),
+        ) { Text(t(tr, "ai_key_save"), fontSize = 14.sp, fontWeight = FontWeight.SemiBold) }
+    }
 }
 
 @Composable
@@ -549,7 +609,7 @@ fun AboutContent(th: AppThemeData, tr: Map<String, String>, logoRes: Int) {
         ) {
             Text(t(tr, "open_source"), color = th.accent, fontSize = 13.sp, fontWeight = FontWeight.Medium)
             Icon(
-                Icons.AutoMirrored.Filled.KeyboardArrowRight, null,
+                FlowiIcons.Next, null,
                 tint = th.accent, modifier = Modifier.size(20.dp)
             )
         }

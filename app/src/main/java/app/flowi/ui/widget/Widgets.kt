@@ -16,6 +16,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.glance.ColorFilter
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
 import androidx.glance.ImageProvider
 import androidx.glance.LocalContext
 import androidx.glance.LocalSize
@@ -165,7 +166,11 @@ class GoalWidget : FlowiWidget() {
         val name = s.line(id)?.category?.name
         if (g == null || name == null) return Choose()
         Card(OpenTarget.intent(LocalContext.current, OpenTarget.HOME)) {
-            Line("🎯 $name", 13.sp, bold = true)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (!mirrored) Image(ImageProvider(R.drawable.ic_widget_target), null, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(fixed(kGood)))
+                Line(name, 13.sp, bold = true, modifier = GlanceModifier.padding(horizontal = 5.dp))
+                if (mirrored) Image(ImageProvider(R.drawable.ic_widget_target), null, GlanceModifier.size(16.dp), colorFilter = ColorFilter.tint(fixed(kGood)))
+            }
             Line(t(tr, "goal_progress").replace("{saved}", money(g.saved)).replace("{target}", money(g.target)), 12.sp, soft)
             Bar(g.fraction, kGood)
             if (isTall()) Line(
@@ -210,7 +215,7 @@ private fun WidgetScope.Choose() {
 class AddWidget : FlowiWidget() {
     @Composable override fun WidgetScope.Content() {
         val context = LocalContext.current
-        val buttons = listOf(Triple("↓", "add_expense", OpenTarget.ADD_EXPENSE), Triple("↑", "add_income", OpenTarget.ADD_INCOME), Triple("✎", "smart_title", OpenTarget.ADD_TEXT))
+        val buttons = listOf(Triple(R.drawable.ic_widget_expense, "add_expense", OpenTarget.ADD_EXPENSE), Triple(R.drawable.ic_widget_income, "add_income", OpenTarget.ADD_INCOME), Triple(R.drawable.ic_widget_spark, "smart_title", OpenTarget.ADD_TEXT))
         Row(GlanceModifier.fillMaxSize().shape(R.drawable.widget_card, th.cardBg).padding(6.dp), verticalAlignment = Alignment.CenterVertically) {
             (if (mirrored) buttons.reversed() else buttons).forEach { (icon, key, target) ->
                 Column(
@@ -218,7 +223,7 @@ class AddWidget : FlowiWidget() {
                     verticalAlignment = Alignment.CenterVertically, horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Box(GlanceModifier.size(32.dp).shape(R.drawable.widget_dot, th.accent), contentAlignment = Alignment.Center) {
-                        Text(icon, style = TextStyle(fixed(th.bg), 16.sp, FontWeight.Bold))
+                        Image(ImageProvider(icon), null, GlanceModifier.size(18.dp), colorFilter = ColorFilter.tint(fixed(th.bg)))
                     }
                     if (isTall()) Text(t(tr, key), GlanceModifier.padding(top = 4.dp), TextStyle(fixed(th.fg), 11.sp, textAlign = TextAlign.Center), maxLines = 2)
                 }

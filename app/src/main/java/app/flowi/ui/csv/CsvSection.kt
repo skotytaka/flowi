@@ -16,13 +16,13 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
+import app.flowi.ui.icons.FlowiIcons
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -54,6 +54,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import app.flowi.data.ai.CsvTidy
+import app.flowi.data.ai.kAiProviders
 import app.flowi.domain.budget.todayIso
 import app.flowi.domain.csv.Csv
 import app.flowi.domain.csv.CsvColumn
@@ -90,6 +92,7 @@ import kotlinx.coroutines.withContext
 fun CsvSection(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<String, String>) {
     var expanded by remember { mutableStateOf(false) }
     var exporting by remember { mutableStateOf(false) }
+    var helping by remember { mutableStateOf(false) }
     var file by remember { mutableStateOf<ByteArray?>(null) }
     var status by remember { mutableStateOf<Pair<String, Boolean>?>(null) }
     var options by remember { mutableStateOf(CsvExportOptions()) }
@@ -104,16 +107,23 @@ fun CsvSection(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
     val open = rememberLockAwareLauncher(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) scope.launch {
             val b = vm.readCsv(uri)
-            if (b == null) status = t(tr, "csv_unreadable") to true else file = b
+            // a workbook (.xlsx) is a zip file, not a text table
+            val workbook = b != null && b.size > 3 && b[0] == 'P'.code.toByte() && b[1] == 'K'.code.toByte() && b[2] == 3.toByte()
+            if (b == null || workbook) status = t(tr, "csv_unreadable") to true else file = b
         }
     }
+    // file managers name the type of such files differently
+    fun choose() { status = null; runCatching { open.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) } }
 
-    AccordionSection(title = t(tr, "csv_section"), subtitle = t(tr, "csv_sub"), expanded = expanded, th = th, onToggle = { expanded = !expanded; status = null }) {
+    AccordionSection(icon = FlowiIcons.Lines, title = t(tr, "csv_section"), subtitle = t(tr, "csv_sub"), expanded = expanded, th = th, onToggle = { expanded = !expanded; status = null }) {
         Text(t(tr, "csv_desc"), color = th.fg.copy(alpha = 0.6f), fontSize = 12.sp, lineHeight = 16.sp, modifier = Modifier.padding(bottom = 10.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CsvButton(t(tr, "export_data"), true, th, Modifier.weight(1f)) { status = null; exporting = true }
-            // file managers name the type of such files differently
-            CsvButton(t(tr, "import_data"), false, th, Modifier.weight(1f)) { status = null; runCatching { open.launch(arrayOf("text/*", "application/csv", "application/vnd.ms-excel", "application/octet-stream")) } }
+            CsvButton(t(tr, "import_data"), false, th, Modifier.weight(1f)) { choose() }
+        }
+        TextButton(onClick = { status = null; helping = true }) {
+            Icon(FlowiIcons.Bulb, null, tint = th.accent, modifier = Modifier.padding(end = 8.dp).size(18.dp))
+            Text(t(tr, "csv_help_open"), color = th.accent, fontWeight = FontWeight.SemiBold)
         }
         status?.let { (text, bad) -> Text(text, color = if (bad) kBad else th.accent, fontSize = 13.sp, lineHeight = 18.sp, modifier = Modifier.padding(top = 10.dp)) }
     }
@@ -131,6 +141,28 @@ fun CsvSection(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
         dismissButton = { TextButton(onClick = { exporting = false }) { Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f)) } },
         containerColor = th.cardBg, shape = RoundedCornerShape(24.dp),
     )
+    if (helping) {
+        val data by vm.data.collectAsState()
+        val settings by vm.settings.collectAsState()
+        AlertDialog(
+            onDismissRequest = { helping = false },
+            title = { Text(t(tr, "csv_help_open"), color = th.fg, fontWeight = FontWeight.Bold) },
+            text = {
+                Column(Modifier.verticalScroll(rememberScrollState())) {
+                    CsvHelp(
+                        remember(data) { CsvTidy.ownPrompt(data) }, kAiProviders[settings.aiProvider] ?: settings.aiProvider, th, tr,
+                        onChoose = { helping = false; choose() },
+                    ) { text ->
+                        helping = false
+                        val table = CsvTidy.pasted(text)
+                        if (table.isEmpty()) status = t(tr, "csv_paste_empty") to true else file = table.toByteArray()
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { helping = false }) { Text(t(tr, "close"), color = th.accent, fontWeight = FontWeight.SemiBold) } },
+            containerColor = th.cardBg, shape = RoundedCornerShape(24.dp),
+        )
+    }
     file?.let { bytes ->
         Dialog(onDismissRequest = { file = null }, properties = DialogProperties(usePlatformDefaultWidth = false, dismissOnClickOutside = false, decorFitsSystemWindows = false)) {
             CsvImportContent(bytes, vm, lang, th, tr, Modifier.fillMaxSize().background(th.bg).safeDrawingPadding().imePadding(), onCancel = { file = null }) { n ->
@@ -142,7 +174,7 @@ fun CsvSection(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
 }
 
 @Composable
-private fun CsvButton(text: String, main: Boolean, th: AppThemeData, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Button(
+internal fun CsvButton(text: String, main: Boolean, th: AppThemeData, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) = Button(
     onClick = onClick, enabled = enabled, modifier = modifier.heightIn(min = 48.dp),
     colors = ButtonDefaults.buttonColors(
         containerColor = if (main) th.accent else th.fg.copy(alpha = 0.08f), contentColor = if (main) th.bg else th.fg,
@@ -184,7 +216,7 @@ private fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: 
     Box {
         OutlinedTextField(
             value = options.firstOrNull { it.first == selected }?.second ?: "", onValueChange = {}, label = { Text(label) }, readOnly = true, singleLine = true,
-            colors = otfColors(th), shape = RoundedCornerShape(12.dp), trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) }, modifier = Modifier.fillMaxWidth(),
+            colors = otfColors(th), shape = RoundedCornerShape(12.dp), trailingIcon = { Icon(FlowiIcons.Down, null, tint = th.fg) }, modifier = Modifier.fillMaxWidth(),
         )
         FieldOpener(label, options.firstOrNull { it.first == selected }?.second.orEmpty()) { open = true }
         DropdownMenu(open, { open = false }, containerColor = th.cardBg) {
@@ -198,10 +230,14 @@ private data class ReadFile(val rows: List<List<String>>, val tooLong: Boolean)
 /** Everything about one file: how it is written, which column is what, categories, and what would be added. */
 @Composable
 fun CsvImportContent(
-    bytes: ByteArray, vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<String, String>, modifier: Modifier,
+    original: ByteArray, vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<String, String>, modifier: Modifier,
     onCancel: () -> Unit, /** Number of entries added, or null when nothing could be saved. */ onDone: (Int?) -> Unit,
 ) {
     val data by vm.data.collectAsState()
+    // the file, or what the AI made of it with the lines it left out
+    var bytes by remember(original) { mutableStateOf(original) }
+    var leftOut by remember(original) { mutableStateOf<List<CsvTidy.Line>?>(null) }
+    var aiBusy by remember(original) { mutableStateOf(false) }
     var charset by remember(bytes) { mutableStateOf(Csv.detectCharset(bytes)) }
     var delimiter by remember(bytes) { mutableStateOf<Char?>(null) }
     var file by remember(bytes) { mutableStateOf<ReadFile?>(null) }
@@ -241,6 +277,10 @@ fun CsvImportContent(
             Text(t(tr, "csv_import_title"), color = th.fg, fontSize = 20.sp, fontWeight = FontWeight.Bold)
             if (f == null) return@Column
             if (f.tooLong) Text(t(tr, "csv_too_long").replace("{n}", "${CsvImport.MAX_ROWS}"), color = kWarn, fontSize = 13.sp, lineHeight = 18.sp)
+
+            val left = leftOut
+            if (left != null) CsvAiNotice(CsvImport.body(f.rows, map).size, left, th, tr) { bytes = original; leftOut = null }
+            else CsvAiCard(f.rows, vm, th, tr, aiBusy, { aiBusy = it }) { table, l -> bytes = table; leftOut = l }
 
             // the first lines, to see whether the file was read correctly
             CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) { Column(Modifier.fillMaxWidth().border(1.dp, th.fg.copy(alpha = 0.15f), RoundedCornerShape(12.dp)).horizontalScroll(rememberScrollState()).padding(10.dp)) {
@@ -291,7 +331,7 @@ fun CsvImportContent(
         }
         Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             CsvButton(t(tr, "cancel"), false, th, Modifier.weight(1f), enabled = !saving) { onCancel() }
-            CsvButton(t(tr, "csv_add").replace("{n}", "${add.size}"), true, th, Modifier.weight(1f), enabled = !saving && add.isNotEmpty()) {
+            CsvButton(t(tr, "csv_add").replace("{n}", "${add.size}"), true, th, Modifier.weight(1f), enabled = !saving && !aiBusy && add.isNotEmpty()) {
                 saving = true
                 val entries: List<EntryDraft> = add.mapNotNull { it.draft }
                 vm.addReviewed(entries, false, "") { ok -> onDone(if (ok) entries.size else null) }

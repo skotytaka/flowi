@@ -51,6 +51,7 @@ import java.time.LocalDate
 import app.flowi.data.ai.Ai
 import app.flowi.data.ai.AiAnswerException
 import app.flowi.data.ai.AiProtocol
+import app.flowi.data.ai.CsvTidy
 import app.flowi.data.db.SettingKeys
 import app.flowi.domain.csv.CsvExport
 import app.flowi.domain.csv.CsvExportOptions
@@ -200,12 +201,28 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
     suspend fun hasAiKey(): Boolean = c.settings.apiKey().isNotBlank()
 
     private fun consentName(receipt: Boolean) = settings.value.aiProvider + if (receipt) ":receipt" else ":text"
+    private fun tableConsentName() = settings.value.aiProvider + ":table"
     private suspend fun consents(): Set<String> = c.settings.get(SettingKeys.AI_ENTRY_CONSENT).orEmpty().split(',').filter { it.isNotEmpty() }.toSet()
 
     /** The user already agreed to send this kind of entry to the chosen provider. */
     suspend fun aiEntryAllowed(receipt: Boolean): Boolean = consentName(receipt) in consents()
-    fun allowAiEntry(receipt: Boolean) = viewModelScope.launch {
-        c.settings.put(SettingKeys.AI_ENTRY_CONSENT, (consents() + consentName(receipt)).joinToString(","))
+    fun allowAiEntry(receipt: Boolean) = allow(consentName(receipt))
+    private fun allow(name: String) = viewModelScope.launch {
+        c.settings.put(SettingKeys.AI_ENTRY_CONSENT, (consents() + name).joinToString(","))
+    }
+
+    /** The same for the lines of a table that is imported. */
+    suspend fun csvAiAllowed(): Boolean = tableConsentName() in consents()
+    fun allowCsvAi() = allow(tableConsentName())
+
+    /** One batch of [table] as entries. An unusable answer gets a second try. */
+    suspend fun tidyCsv(table: CsvTidy.Table, batch: Int): Result<CsvTidy.Part> {
+        val s = settings.value
+        val key = c.settings.apiKey().trim()
+        suspend fun once() = Ai.ask(s.aiProvider, key, CsvTidy.prompt(table, batch, data.value), schema = CsvTidy.schema())
+            .mapCatching { CsvTidy.read(it, table.batches[batch]) }
+        val first = once()
+        return if (first.exceptionOrNull() is AiAnswerException) once() else first
     }
 
     suspend fun readTextOffline(text: String): ReadResult =
@@ -468,9 +485,9 @@ class BudgetViewModel(private val c: AppContainer) : ViewModel() {
 
     fun saveCategory(
         editId: Long?, name: String, mode: CategoryMode, valueBps: Int, fixed: Money,
-        overdraft: Boolean, kind: CategoryKind, parentId: Long? = null, planning: CategoryPlan? = null, onResult: (SaveCategoryResult) -> Unit = {},
+        overdraft: Boolean, kind: CategoryKind, parentId: Long? = null, planning: CategoryPlan? = null, icon: String? = null, onResult: (SaveCategoryResult) -> Unit = {},
     ) = viewModelScope.launch {
-        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind, parentId, planning))
+        onResult(repo.saveCategory(editId, name, mode, valueBps, fixed, overdraft, kind, parentId, planning, icon))
     }
 
     fun deleteCategory(id: Long, children: ChildrenAction = ChildrenAction.TOGETHER) = viewModelScope.launch {

@@ -11,10 +11,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Refresh
+import app.flowi.ui.icons.FlowiIcons
 import androidx.compose.material3.*
 import app.flowi.ui.components.AlertDialog
 import androidx.compose.runtime.*
@@ -62,7 +59,7 @@ fun CurrencyDropdown(value: String, label: String, th: AppThemeData, modifier: M
         OutlinedTextField(
             value = "$value  ${Currencies.symbol(value)}", onValueChange = {}, readOnly = true, singleLine = true,
             label = { Text(label) }, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
-            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) },
+            trailingIcon = { Icon(FlowiIcons.Down, null, tint = th.fg) },
             modifier = Modifier.fillMaxWidth()
         )
         FieldOpener(label, value) { open = true }
@@ -95,7 +92,7 @@ fun RatesSection(vm: RatesViewModel, th: AppThemeData, tr: Map<String, String>, 
     var setRate by remember { mutableStateOf(false) }
 
     AccordionSection(
-        title = t(tr, "exchange_rates"),
+        icon = FlowiIcons.Swap, title = t(tr, "exchange_rates"),
         subtitle = updated?.let { t(tr, "rates_updated").replace("{date}", formatTime(it, st.language)) } ?: t(tr, "rates_never"),
         expanded = expanded, th = th, onToggle = { expanded = !expanded }
     ) {
@@ -103,7 +100,7 @@ fun RatesSection(vm: RatesViewModel, th: AppThemeData, tr: Map<String, String>, 
         Spacer(Modifier.height(6.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { vm.refresh() }, enabled = !refreshing) {
-                Icon(Icons.Default.Refresh, null, tint = th.accent, modifier = Modifier.size(18.dp))
+                Icon(FlowiIcons.Refresh, null, tint = th.accent, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
                 Text(t(tr, "rates_refresh"), color = th.accent, fontWeight = FontWeight.SemiBold)
             }
@@ -140,7 +137,7 @@ fun RatesSection(vm: RatesViewModel, th: AppThemeData, tr: Map<String, String>, 
             manual.forEach { r ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("1 ${r.base} = ${formatRate(r.rate)} ${r.quote}", color = th.fg, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                    SmallIconButton(Icons.Default.Close, "${t(tr, "clear_manual_rate")}: ${r.base}/${r.quote}", th.fg.copy(alpha = 0.6f)) {
+                    SmallIconButton(FlowiIcons.Close, "${t(tr, "clear_manual_rate")}: ${r.base}/${r.quote}", th.fg.copy(alpha = 0.6f)) {
                         vm.clearManual(r.base, r.quote)
                     }
                 }

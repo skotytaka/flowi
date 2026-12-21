@@ -50,7 +50,15 @@ object Migrations {
         override fun migrate(connection: SQLiteConnection) = statements3to4().forEach { connection.execSQL(it) }
     }
 
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
+    /** v4 → v5: the icon of a category, empty (chosen by the name). Only adds. */
+    val MIGRATION_4_5 = object : Migration(4, 5) {
+        override fun migrate(db: SupportSQLiteDatabase) = statements4to5().forEach { db.execSQL(it) }
+        override fun migrate(connection: SQLiteConnection) = statements4to5().forEach { connection.execSQL(it) }
+    }
+
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
+
+    fun statements4to5(): List<String> = listOf("ALTER TABLE `category` ADD COLUMN `icon` TEXT NOT NULL DEFAULT ''")
 
     fun statements3to4(): List<String> = listOf(
         "ALTER TABLE `category` ADD COLUMN `rollover` TEXT NOT NULL DEFAULT 'reset'",

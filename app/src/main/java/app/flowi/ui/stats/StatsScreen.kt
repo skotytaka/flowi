@@ -10,7 +10,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import app.flowi.ui.components.AlertDialog
+import app.flowi.ui.icons.FlowiIcons
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -21,6 +21,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import app.flowi.AppContainer
 import app.flowi.data.ai.Ai
+import app.flowi.data.ai.AiHttpException
+import app.flowi.data.ai.Analysis
+import app.flowi.data.ai.aiErrorHintKey
+import app.flowi.domain.budget.budgetMonthRange
+import app.flowi.domain.model.Txn
 import app.flowi.data.ai.kAiProviders
 import app.flowi.domain.budget.BudgetPeriod
 import app.flowi.domain.budget.PeriodFilter
@@ -43,10 +48,15 @@ import app.flowi.ui.entry.catPath
 import app.flowi.ui.strings.plural
 import app.flowi.ui.strings.t
 import app.flowi.ui.theme.AppThemeData
-import app.flowi.ui.theme.kChartColors
+import app.flowi.ui.theme.shades
 import app.flowi.domain.insight.Insights
 import app.flowi.domain.insight.InsightsData
 import java.time.LocalDate
+import java.time.temporal.ChronoUnit
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.SharingStarted
@@ -75,12 +85,58 @@ class StatsViewModel(private val c: AppContainer) : ViewModel() {
 
     suspend fun apiKey(): String = c.settings.apiKey().trim()
 
-    /** Sends the localized prompt plus the budget summary (in the main currency) to the chosen provider. */
-    suspend fun analyze(apiKey: String, prompt: String, sym: String): Result<String> {
-        val d = c.budget.snapshot()
-        val s = c.settings.observe().first()
-        val conv = MoneyConverter(s.currency, c.rates.table())
-        return Ai.analyze(s.aiProvider, apiKey, prompt + "\n\n" + Ai.buildDataSummary(d, s, sym, clock, conv))
+    /** This budget month, counted on the phone. */
+    val monthFacts: StateFlow<MonthFacts?> = combine(inMain, settings, c.today) { m, s, today -> MonthFacts.of(m.data, s.monthResetDay, today) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Kept while the app is open, so a closed window does not lose a paid answer. Never stored. */
+    val analysis = MutableStateFlow<AnalysisState>(AnalysisState.Intro)
+
+    fun resetAnalysis() { analysis.value = AnalysisState.Intro }
+
+    /** A window opened again starts fresh after a failure: the key or the connection may be fine by now. */
+    fun openAnalysis() { if (analysis.value is AnalysisState.Failed) resetAnalysis() }
+
+    /** Sends the budget summary (in the main currency) to the chosen provider. */
+    fun analyze(sym: String) {
+        if (analysis.value == AnalysisState.Loading) return
+        analysis.value = AnalysisState.Loading
+        viewModelScope.launch {
+            // whatever goes wrong ends in Failed, never in an endless Loading
+            analysis.value = try {
+                val key = apiKey()
+                if (key.isBlank()) AnalysisState.Failed("ai_no_key", null)
+                else {
+                    val s = c.settings.observe().first()
+                    val summary = withContext(Dispatchers.Default) { Ai.buildDataSummary(c.budget.snapshot(), s, sym, clock, MoneyConverter(s.currency, c.rates.table())) }
+                    AnalysisState.Done(Ai.analyze(s.aiProvider, key, s.language, summary).getOrThrow(), kAiProviders[s.aiProvider] ?: s.aiProvider)
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                AnalysisState.Failed(aiErrorHintKey(e), (e as? AiHttpException)?.message?.take(200))
+            }
+        }
+    }
+}
+
+/** What the analysis window shows. */
+sealed interface AnalysisState {
+    data object Intro : AnalysisState
+    data object Loading : AnalysisState
+    /** [reason]: a translation key, null when it is not known. */
+    data class Failed(val reason: String?, val detail: String?) : AnalysisState
+    data class Done(val result: Analysis, val provider: String) : AnalysisState
+}
+
+/** Income and spending of the running budget month, and which of its days it is. */
+data class MonthFacts(val income: Money, val spent: Money, val day: Int, val days: Int) {
+    companion object {
+        fun of(data: BudgetData, resetDay: Int, today: LocalDate): MonthFacts {
+            val (start, end) = budgetMonthRange(resetDay, today)
+            fun sum(l: List<Txn>) = l.filter { it.date >= start.toString() && it.date < end.toString() }.sumMoney { it.amount }
+            return MonthFacts(sum(data.incomes), sum(data.expenses), ChronoUnit.DAYS.between(start, today).toInt() + 1, ChronoUnit.DAYS.between(start, end).toInt())
+        }
     }
 }
 
@@ -89,7 +145,6 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
     var period    by remember { mutableStateOf("month") }
     var chartMode by remember { mutableStateOf("pie") }
     var byChild   by remember { mutableStateOf(false) }   // subcategories one by one
-    var aiConfirm by remember { mutableStateOf(false) }   // v0.9.1: ask first
     var aiOpen    by remember { mutableStateOf(false) }
 
     val main     by vm.inMain.collectAsState()
@@ -166,10 +221,11 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                             centerValue = "${total.shown(sym)}",
                             th          = th
                         )
+                        val shades = remember(th) { th.shades() }
                         Column(Modifier.fillMaxWidth()) {
                             catSums.forEachIndexed { i, (cat, amt) ->
                                 LegendRow(
-                                    color = kChartColors[i % kChartColors.size],
+                                    color = shades[i % shades.size],
                                     label = cat,
                                     value = "${amt.shown(sym)}",
                                     share = "${if (total.isPositive) Math.round(amt.minor * 100.0 / total.minor) else 0}%",
@@ -204,45 +260,20 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
         // v0.9: AI analysis of the whole budget (month + all time + by day)
         Spacer(Modifier.height(4.dp))
         Button(
-            onClick   = { aiConfirm = true },
+            onClick   = { vm.openAnalysis(); aiOpen = true },
             modifier  = Modifier.fillMaxWidth().heightIn(min = 50.dp),
             colors    = ButtonDefaults.buttonColors(containerColor = th.accent, contentColor = th.bg),
             shape     = RoundedCornerShape(14.dp),
             elevation = ButtonDefaults.buttonElevation(0.dp)
         ) {
+            Icon(FlowiIcons.Spark, null, Modifier.padding(end = 8.dp).size(20.dp))
             Text(
-                "✨  ${t(tr,"ai_analysis")}",
+                t(tr,"ai_analysis"),
                 fontSize   = 14.sp,
                 fontWeight = FontWeight.SemiBold
             )
         }
     }
 
-    // v0.9.1: double-ask before sending anything to the AI provider
-    if (aiConfirm) {
-        AlertDialog(
-            onDismissRequest = { aiConfirm = false },
-            title = { Text("✨ ${t(tr, "ai_analysis")}", color = th.fg, fontWeight = FontWeight.Bold) },
-            text  = {
-                Text(
-                    t(tr, "ai_confirm_text")
-                        .replace("{provider}", kAiProviders[settings.aiProvider] ?: settings.aiProvider),
-                    color = th.fg, fontSize = 14.sp, lineHeight = 20.sp
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = { aiConfirm = false; aiOpen = true }) {
-                    Text(t(tr, "yes"), color = th.accent, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { aiConfirm = false }) {
-                    Text(t(tr, "cancel"), color = th.fg.copy(alpha = 0.6f))
-                }
-            },
-            containerColor = th.cardBg,
-            shape          = RoundedCornerShape(24.dp)
-        )
-    }
     if (aiOpen) AiAnalysisDialog(vm, th, tr, sym) { aiOpen = false }
 }

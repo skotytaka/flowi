@@ -56,6 +56,8 @@ data class Category(
     val parentId: Long? = null,
     /** What happens to money left over, and the savings goal. */
     val plan: app.flowi.domain.plan.CategoryPlan = app.flowi.domain.plan.CategoryPlan(),
+    /** A key of the icon set, or empty: chosen by the name (see [IconGuess]). */
+    val icon: String = "",
 ) {
     val isArchived: Boolean get() = archivedAt != 0L
     /** A budget category of its own: not archived, not Unallocated, not a subcategory. */

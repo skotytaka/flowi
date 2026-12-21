@@ -1,5 +1,8 @@
 package app.flowi.ui.tags
 
+import app.flowi.ui.icons.FlowiIcons
+import androidx.compose.material3.Icon
+import androidx.compose.foundation.layout.size
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -31,6 +34,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -53,15 +57,16 @@ import app.flowi.ui.theme.otfColors
 
 /** A small selectable pill. */
 @Composable
-fun Pill(text: String, selected: Boolean, th: AppThemeData, onClick: () -> Unit) {
-    Box(
+fun Pill(text: String, selected: Boolean, th: AppThemeData, icon: ImageVector? = null, onClick: () -> Unit) {
+    Row(
         Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50))
             .background(if (selected) th.accent else th.fg.copy(alpha = 0.07f))
             .clickable(role = Role.Checkbox, onClick = onClick)
             .semantics { this.selected = selected }
             .heightIn(min = 36.dp).padding(horizontal = 12.dp, vertical = 8.dp),
-        contentAlignment = Alignment.Center
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
+        if (icon != null) Icon(icon, null, tint = if (selected) th.bg else th.accent, modifier = Modifier.size(15.dp))
         Text(text, color = if (selected) th.bg else th.fg, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
@@ -118,7 +123,7 @@ fun TagsSection(vm: BudgetViewModel, th: AppThemeData, tr: Map<String, String>, 
     var expanded by remember { mutableStateOf(false) }
     var open by remember { mutableStateOf(false) }
     AccordionSection(
-        title = t(tr, "tags"), subtitle = if (data.tags.isEmpty()) t(tr, "tags_none") else "${data.tags.size}",
+        icon = FlowiIcons.Tag, title = t(tr, "tags"), subtitle = if (data.tags.isEmpty()) t(tr, "tags_none") else "${data.tags.size}",
         expanded = expanded, th = th, onToggle = { expanded = !expanded }
     ) {
         Text(t(tr, "tags_about"), fontSize = 12.sp, color = th.fg.copy(alpha = 0.5f), lineHeight = 16.sp)

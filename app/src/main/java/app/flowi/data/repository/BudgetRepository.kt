@@ -322,10 +322,12 @@ class BudgetRepository(
         parentId: Long? = null,
         /** null keeps the planning settings of an existing category. */
         planning: CategoryPlan? = null,
+        /** An icon key, "" = by the name, null keeps the one it has. */
+        icon: String? = null,
     ): SaveCategoryResult {
         val n = name.trim()
         if (n.isEmpty() || mode == CategoryMode.UNALLOCATED) return SaveCategoryResult.INVALID
-        if (parentId != null) return saveChild(editId, n, parentId)
+        if (parentId != null) return saveChild(editId, n, parentId, icon)
         if (mode == CategoryMode.PERCENTAGE && valueBps <= 0) return SaveCategoryResult.INVALID
         if (mode.isFixed && !fixedAmount.isPositive) return SaveCategoryResult.INVALID
         return db.withTransaction {
@@ -344,6 +346,7 @@ class BudgetRepository(
                 overdraft = overdraft, kind = kind,
                 sortOrder = existing?.sortOrder ?: (categories.maxActiveSortOrder() + 1),
                 plan = checkedPlan(planning, existing, kind, all),
+                icon = icon ?: existing?.icon.orEmpty(),
             ).toEntity()
             if (existing == null) categories.insert(row) else categories.update(row)
             SaveCategoryResult.SAVED
@@ -378,7 +381,7 @@ class BudgetRepository(
      * parent. One level only, so a category with subcategories of its own
      * (archived ones too) cannot become one.
      */
-    private suspend fun saveChild(editId: Long?, name: String, parentId: Long): SaveCategoryResult = db.withTransaction {
+    private suspend fun saveChild(editId: Long?, name: String, parentId: Long, icon: String?): SaveCategoryResult = db.withTransaction {
         val all = categories.all().map { it.toDomain() }
         val parent = all.firstOrNull { it.id == parentId && it.isActive } ?: return@withTransaction SaveCategoryResult.INVALID
         val existing = editId?.let { id -> all.firstOrNull { it.id == id } ?: return@withTransaction SaveCategoryResult.NOT_FOUND }
@@ -388,6 +391,7 @@ class BudgetRepository(
         val row = Category(
             id = existing?.id ?: 0L, name = name, mode = CategoryMode.PERCENTAGE, kind = parent.kind,
             sortOrder = existing?.sortOrder ?: (categories.maxActiveSortOrder() + 1), parentId = parentId,
+            icon = icon ?: existing?.icon.orEmpty(),
         ).toEntity()
         if (existing == null) categories.insert(row) else categories.update(row)
         SaveCategoryResult.SAVED

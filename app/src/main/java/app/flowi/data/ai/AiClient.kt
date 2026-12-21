@@ -8,6 +8,7 @@ import app.flowi.domain.budget.todayIso
 import app.flowi.domain.currency.AccountTotals
 import app.flowi.domain.currency.MainCurrency
 import app.flowi.domain.currency.MoneyConverter
+import app.flowi.domain.insight.Insights
 import app.flowi.domain.model.AppSettings
 import app.flowi.domain.model.BudgetData
 import app.flowi.domain.model.CategoryKind
@@ -27,10 +28,10 @@ import java.time.temporal.ChronoUnit
 import java.util.Locale
 
 // ── AI analysis (v0.9) ───────────────────────────────────────────────────────
-// The Stats screen button builds a plain-text summary of the user's budget,
-// prepends the localized prompt (so the answer arrives in the app language),
-// and sends it to the provider chosen in Settings with the user's own API key.
-// Requests and answers per provider are in AiProtocol.
+// The Stats screen button builds a plain-text summary of the user's budget and
+// sends it to the provider chosen in Settings with the user's own API key.
+// Requests and answers per provider are in AiProtocol, the question and the
+// form of the answer in AnalysisProtocol.
 
 val kAiProviders = linkedMapOf(
     "gemini" to "Gemini",
@@ -140,21 +141,34 @@ object Ai {
         sb.appendLine("Expenses by day this month (date, weekday, total):")
         mExp.groupBy { it.date }.toSortedMap()
             .forEach { (d, l) -> sb.appendLine("  $d (${wd(d)}): ${m(l.sumMoney { e -> e.amount })}") }
+        val day = parseIsoDate(today)!!
+        Insights.compare(data, settings.monthResetDay, day)?.let { c ->
+            sb.appendLine()
+            sb.appendLine("== THIS MONTH AGAINST THE SAME ${c.days} DAYS OF THE MONTH BEFORE (spent now | then; savings included) ==")
+            sb.appendLine("Everything: ${m(c.total.now)} | ${m(c.total.before)}. The whole month before: ${m(c.beforeWholeMonth)}")
+            c.categories.take(10).forEach { sb.appendLine("  - ${byId[it.categoryId]?.let { x -> if (x.isUnallocated) "Unallocated" else x.name } ?: "?"}: ${m(it.now)} | ${m(it.before)}") }
+        }
+        Insights.trend(data, settings.monthResetDay, day).takeIf { it.size > 1 }?.let { months ->
+            sb.appendLine()
+            sb.appendLine("== LAST BUDGET MONTHS (start | income | spent, savings included; the last one is still running) ==")
+            months.forEach { sb.appendLine("  ${it.start} | ${m(it.income)} | ${m(it.spent)}") }
+        }
         sb.appendLine()
         sb.appendLine("== RECENT EXPENSES (newest first, up to 40; date | weekday | category | description | amount) ==")
         expenses.sortedByDescending { it.date }.take(40).forEach {
             sb.appendLine("${it.date} | ${wd(it.date)} | ${catName(it)} | ${it.description.ifBlank { "-" }} | ${m(it.amount)}")
         }
-        return sb.toString().take(11000)
+        return sb.toString().take(14_000)
     }
 
-    suspend fun analyze(provider: String, apiKey: String, prompt: String): Result<String> = ask(provider, apiKey, prompt)
+    suspend fun analyze(provider: String, apiKey: String, language: String, summary: String): Result<Analysis> =
+        ask(provider, apiKey, AnalysisProtocol.prompt(language, summary), schema = AnalysisProtocol.schema(), effort = "medium").mapCatching(AnalysisProtocol::read)
 
     /** Sends one request to [provider] and returns the answer text. */
-    suspend fun ask(provider: String, apiKey: String, prompt: String, image: String? = null, schema: JSONObject? = null): Result<String> =
+    suspend fun ask(provider: String, apiKey: String, prompt: String, image: String? = null, schema: JSONObject? = null, effort: String = "low"): Result<String> =
         withContext(Dispatchers.IO) {
             runCatching {
-                val call = AiProtocol.call(provider, apiKey, prompt, image, schema)
+                val call = AiProtocol.call(provider, apiKey, prompt, image, schema, effort)
                 AiProtocol.answer(provider, post(call.url, call.headers, call.body))
             }
         }

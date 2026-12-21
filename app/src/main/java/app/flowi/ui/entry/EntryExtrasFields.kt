@@ -12,10 +12,13 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import app.flowi.ui.components.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import app.flowi.ui.icons.FlowiIcons
 import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -75,7 +78,8 @@ fun EntryExtrasFields(
         PlaceField(value, vm, language, th, tr, onChange)
         PhotoField(value, vm, th, tr, onChange)
         if (favourite != null) TextButton(onClick = { vm.saveFavourite(favourite()); starred = true }, enabled = !starred) {
-            Text("★ " + t(tr, if (starred) "favourite_saved" else "favourite_save"), color = if (starred) th.fg.copy(alpha = 0.6f) else th.accent)
+            Icon(FlowiIcons.Star, null, tint = if (starred) th.fg.copy(alpha = 0.6f) else th.accent, modifier = Modifier.padding(end = 6.dp).size(16.dp))
+            Text(t(tr, if (starred) "favourite_saved" else "favourite_save"), color = if (starred) th.fg.copy(alpha = 0.6f) else th.accent)
         }
     }
 }

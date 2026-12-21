@@ -5,7 +5,11 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha09 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0 (what is in it and why: [docs/PLAN.md](docs/PLAN.md))
+
+## Moving from 0.9.7
+
+1.0.0 is a separate app for Android (`app.flowi`), so it does not replace 0.9.7 and cannot see its data. Export the data in 0.9.7, import the file in 1.0.0, check the report, and only then remove the old app.
 
 ## Functions
 
@@ -16,6 +20,7 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Category types: spending or savings/fund
 - Optional overdraft per category, with warnings when a category runs low
 - Unallocated bucket for money not assigned to any category
+- Every category has a line icon: picked by its name in all six languages, or chosen by you
 - Long-press drag to reorder categories
 - Subcategories (one level): an expense can go to a subcategory, the budget rule stays on the category above it
 - Deleting a category that has expenses archives it: its expenses stay in history and stats
@@ -38,6 +43,7 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Amounts are never converted 1:1 when a rate is missing: such accounts or entries are listed and the total is marked incomplete
 
 **Income and expenses**
+- One + button on every screen: it opens the choice Expense or Income, then a short window with the amount first; split and transfer are links in it. The small AI button beside it offers typing or speaking, and scanning a receipt
 - Add, edit and delete income (source, amount, date) and expenses (category, amount, description, date), each on an account (the last used one by default)
 - Undo: a deleted entry or category can be restored from the snackbar for a few seconds
 - Split a single expense across several categories
@@ -59,17 +65,20 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Worth knowing, worked out on the phone: the biggest categories, unusually high expenses, recurring payments that went up, the longest time without spending
 
 **AI (optional)**
-- Sends a summary of the budget to Gemini, ChatGPT or Claude and shows the analysis in the app language
+- Budget analysis by Gemini, ChatGPT or Claude in the app language, in a window of its own: a verdict, this month, what stands out, a forecast and what to do next. Nothing is sent before you press the button there, and the result is not saved
 - Type or say an entry ("coffee 3.50 yesterday"): read on the phone without internet, or by the AI provider. You check and correct every entry before it is saved
 - Scan a receipt: the AI provider suggests one entry per category; Flowi warns when they do not add up to the total. The picture is made smaller, loses its location and camera data, and is deleted unless you attach it
-- Before the first text and the first picture go to a provider, Flowi says what is sent: the text or picture and the names of your categories, accounts and tags, but no balances, amounts or history
-- Uses your own API key, stored only on the phone and encrypted with an Android Keystore key; nothing is sent without confirmation
+- Before the first text, the first picture and the first table go to a provider, Flowi says what is sent. With a text or picture go the names of your categories, accounts and tags, with a table only those of your categories; never your balances, budgets or the entries already in Flowi
+- The budget analysis does send a summary of your budget: accounts with balances, categories, totals and recent entries
+- Uses your own API key, saved with a button and then shown as saved, stored only on the phone and encrypted with an Android Keystore key; nothing is sent without confirmation
 
 **Storage and backup**
 - Data is stored in a local Room (SQLite) database; money is kept as exact cents, exchange rates as exact decimals, and every total is computed from the entries
 - Nothing goes to Google's cloud backup or device transfer: data leaves the phone only as a file you export
 - Export entries as a CSV table (period, columns and number style of your choice; the file is not encrypted, and Flowi says so)
 - Import a CSV table from a bank or another app: choose what each column is, check the preview, map texts to categories; entries that already exist are marked and left out unless you add them
+- Help for tables that do not fit: your AI provider rewrites a bank export or any other table (up to 1,000 lines) into Flowi's format after you agree to send it. An amount that is not in the original line is never used, lines that were left out are listed, and you check the same preview before anything is saved
+- Or prepare the table yourself with the guide and an example, or copy a ready prompt into any other AI and paste its answer
 - Export all data to a file, optionally encrypted with a password (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations); import detects encrypted, plain and 0.9.x files
 - Full backup (.zip) with the photos of your entries, also encrypted when you set a password; the normal backup has no photos
 - Automatic backup weekly or monthly to a folder you choose, keeping the last 3/5/10/20 files, optionally encrypted
@@ -85,13 +94,14 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Hide amounts: one tap on the eye in the Budget screen shows every amount in the app as ••••
 
 **Personalisation**
+- Settings sorted into four groups: money and budget; look and language; AI, reminders and security; your data
 - Languages: English, Ukrainian, German, Slovak, Arabic (right-to-left layout), Chinese; numbers, dates and plural forms follow the language
 - First-start pages: language and theme, your money now, starter categories, or restoring a backup
 - Home layout: show, hide and reorder the blocks of the Budget screen
 - Home-screen widgets: total money, safe to spend, one savings goal, one category, and quick add. They follow the theme and the hidden amounts; with the app lock on they show •••• unless you allow amounts in Settings
 - Quick Settings tile "Add expense"
 - Currencies: US dollar, euro, hryvnia, pound, zloty, koruna, rupiah (USD, EUR, UAH, GBP, PLN, CZK, IDR)
-- Themes: Matcha, Midnight, Sakura, Cruel Angel, Mandarin (the app icon follows the theme)
+- Themes: Matcha, Midnight, Sakura, Cruel Angel, Mandarin (each has its own Flowi avatar inside the app); icons, account colours and charts use shades of the theme's own colour
 
 **Accessibility**
 - Screen readers hear amounts in words ("12 euros 50 cents") in every language, and every button has a name; swiping and dragging have actions in the TalkBack menu
@@ -99,12 +109,15 @@ Personal budget planner for Android. Income is split across categories by rule, 
 
 ## Build
 
-Open the folder in Android Studio or IntelliJ IDEA, wait for Gradle sync and run the `app` configuration. From the command line:
+Open the folder in Android Studio or IntelliJ IDEA, wait for Gradle sync and run the `app` configuration. From the command line (Gradle runs on JDK 21 and downloads it when it is missing):
 
 ```
 gradlew assembleDebug
 gradlew testDebugUnitTest
+gradlew assembleRelease
 ```
+
+The release is signed with the debug key of the computer it is built on, so it installs over earlier builds from the same computer. Google Play needs a key of its own.
 
 Room schemas are exported to `app/schemas/` and must be committed with every schema change.
 
@@ -128,18 +141,26 @@ app/src/main/java/app/flowi/
   data/crypto/          Keystore secrets, encrypted backup files
   data/security/        app lock: PIN hashing, wrong-PIN waits, fingerprint key, reset
   data/legacy/          0.9.x import: parsing, planning, verification report
-  data/ai/              AI providers: requests, answers, reading entries
+  data/ai/              AI providers: requests, answers, reading entries, preparing tables
   domain/smart/         entries from text without internet, checks of AI answers
   domain/insight/       month comparison, trend, unusual expenses, streaks
   domain/csv/           CSV reading, import checks and export (pure Kotlin)
-  ui/csv/               CSV export and import screens
+  ui/csv/               CSV export and import screens, AI help for tables
   ui/onboarding/        first-start pages
   ui/widget/            home-screen widgets, their setup screen, Quick Settings tile
   ui/smart/             type, say or scan an entry and the review list
   domain/recurring/     recurring dates and rules (pure Kotlin)
+  domain/plan/          savings goals, debts, carry-over, forecast
+  domain/notify/        which notifications are due
   domain/search/        history filters
   ui/lock/              lock screen, PIN keypad and dialogs, fingerprint prompt
   ui/accounts/          accounts card, account, group and transfer dialogs
+  ui/icons/             the line icons of the app, icon badges and the icon picker
+  ui/entry/             the window for a new entry, category picker, tags, note, place, photo
+  ui/plan/              savings goals, debts and the forecast
+  ui/recurring/         recurring entries and the inbox
+  ui/favourites/        one-tap entries on Home
+  ui/tags/              managing tags
   ui/rates/             exchange rates in Settings, manual rates, converter
   ui/                   root app, theme, strings, components, dialogs and the
                         budget, stats, history and settings screens with their ViewModels
