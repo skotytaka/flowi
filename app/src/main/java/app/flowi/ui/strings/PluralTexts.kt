@@ -159,4 +159,70 @@ val kPlurals: Map<String, Map<String, Map<String, String>>> = mapOf(
         "zh" to zh("已添加 {n} 条记录。可立即撤销，或稍后按期间删除。"),
         "sk" to sk("Pridaný {n} záznam. Teraz to môžeš vrátiť späť alebo neskôr zmazať podľa obdobia.", "Pridané {n} záznamy. Teraz to môžeš vrátiť späť alebo neskôr zmazať podľa obdobia.", "Pridaných {n} záznamov. Teraz to môžeš vrátiť späť alebo neskôr zmazať podľa obdobia."),
     ),
+    // Money in words, for screen readers
+    "say_usd" to mapOf(
+        "en" to two("{n} dollar", "{n} dollars"), "uk" to uk("{n} долар", "{n} долари", "{n} доларів"),
+        "de" to two("{n} Dollar", "{n} Dollar"), "sk" to sk("{n} dolár", "{n} doláre", "{n} dolárov"),
+        "ar" to ar("0 دولار", "دولار واحد", "دولاران", "{n} دولارات", "{n} دولاراً", "{n} دولار"), "zh" to zh("{n} 美元"),
+    ),
+    "say_eur" to mapOf(
+        "en" to two("{n} euro", "{n} euros"), "uk" to uk("{n} євро", "{n} євро", "{n} євро"),
+        "de" to two("{n} Euro", "{n} Euro"), "sk" to sk("{n} euro", "{n} eurá", "{n} eur"),
+        "ar" to ar("0 يورو", "يورو واحد", "يوروان", "{n} يورو", "{n} يورو", "{n} يورو"), "zh" to zh("{n} 欧元"),
+    ),
+    "say_uah" to mapOf(
+        "en" to two("{n} hryvnia", "{n} hryvnias"), "uk" to uk("{n} гривня", "{n} гривні", "{n} гривень"),
+        "de" to two("{n} Hrywnja", "{n} Hrywnja"), "sk" to sk("{n} hrivna", "{n} hrivny", "{n} hrivien"),
+        "ar" to ar("0 هريفنا", "هريفنا واحدة", "هريفنتان", "{n} هريفنات", "{n} هريفنا", "{n} هريفنا"), "zh" to zh("{n} 格里夫纳"),
+    ),
+    "say_gbp" to mapOf(
+        "en" to two("{n} pound", "{n} pounds"), "uk" to uk("{n} фунт", "{n} фунти", "{n} фунтів"),
+        "de" to two("{n} Pfund", "{n} Pfund"), "sk" to sk("{n} libra", "{n} libry", "{n} libier"),
+        "ar" to ar("0 جنيه", "جنيه واحد", "جنيهان", "{n} جنيهات", "{n} جنيهاً", "{n} جنيه"), "zh" to zh("{n} 英镑"),
+    ),
+    "say_pln" to mapOf(
+        "en" to two("{n} zloty", "{n} zlotys"), "uk" to uk("{n} злотий", "{n} злоті", "{n} злотих"),
+        "de" to two("{n} Złoty", "{n} Złoty"), "sk" to sk("{n} zlotý", "{n} zloté", "{n} zlotých"),
+        "ar" to ar("0 زلوتي", "زلوتي واحد", "زلوتيان", "{n} زلوتي", "{n} زلوتي", "{n} زلوتي"), "zh" to zh("{n} 兹罗提"),
+    ),
+    "say_czk" to mapOf(
+        "en" to two("{n} koruna", "{n} korunas"), "uk" to uk("{n} крона", "{n} крони", "{n} крон"),
+        "de" to two("{n} Krone", "{n} Kronen"), "sk" to sk("{n} koruna", "{n} koruny", "{n} korún"),
+        "ar" to ar("0 كرونة", "كرونة واحدة", "كرونتان", "{n} كرونات", "{n} كرونة", "{n} كرونة"), "zh" to zh("{n} 克朗"),
+    ),
+    "say_idr" to mapOf(
+        "en" to two("{n} rupiah", "{n} rupiahs"), "uk" to uk("{n} рупія", "{n} рупії", "{n} рупій"),
+        "de" to two("{n} Rupiah", "{n} Rupiah"), "sk" to sk("{n} rupia", "{n} rupie", "{n} rupií"),
+        "ar" to ar("0 روبية", "روبية واحدة", "روبيتان", "{n} روبيات", "{n} روبية", "{n} روبية"), "zh" to zh("{n} 印尼盾"),
+    ),
+    "say_cent" to mapOf(
+        "en" to two("{n} cent", "{n} cents"), "uk" to uk("{n} цент", "{n} центи", "{n} центів"),
+        "de" to two("{n} Cent", "{n} Cent"), "sk" to sk("{n} cent", "{n} centy", "{n} centov"),
+        "ar" to ar("0 سنت", "سنت واحد", "سنتان", "{n} سنتات", "{n} سنتاً", "{n} سنت"), "zh" to zh("{n} 分"),
+    ),
+    "say_kopiyka" to mapOf(
+        "en" to two("{n} kopiyka", "{n} kopiykas"), "uk" to uk("{n} копійка", "{n} копійки", "{n} копійок"),
+        "de" to two("{n} Kopijka", "{n} Kopijky"), "sk" to sk("{n} kopejka", "{n} kopejky", "{n} kopejok"),
+        "ar" to ar("0 كوبيك", "كوبيك واحد", "كوبيكان", "{n} كوبيكات", "{n} كوبيكاً", "{n} كوبيك"), "zh" to zh("{n} 戈比"),
+    ),
+    "say_penny" to mapOf(
+        "en" to two("{n} penny", "{n} pence"), "uk" to uk("{n} пенс", "{n} пенси", "{n} пенсів"),
+        "de" to two("{n} Penny", "{n} Pence"), "sk" to sk("{n} penca", "{n} pence", "{n} pencí"),
+        "ar" to ar("0 بنس", "بنس واحد", "بنسان", "{n} بنسات", "{n} بنساً", "{n} بنس"), "zh" to zh("{n} 便士"),
+    ),
+    "say_grosz" to mapOf(
+        "en" to two("{n} grosz", "{n} groszy"), "uk" to uk("{n} грош", "{n} гроші", "{n} грошів"),
+        "de" to two("{n} Grosz", "{n} Groszy"), "sk" to sk("{n} groš", "{n} groše", "{n} grošov"),
+        "ar" to ar("0 غروش", "غروش واحد", "غروشان", "{n} غروش", "{n} غروشاً", "{n} غروش"), "zh" to zh("{n} 格罗希"),
+    ),
+    "say_haler" to mapOf(
+        "en" to two("{n} haler", "{n} halers"), "uk" to uk("{n} гелер", "{n} гелери", "{n} гелерів"),
+        "de" to two("{n} Heller", "{n} Heller"), "sk" to sk("{n} halier", "{n} haliere", "{n} halierov"),
+        "ar" to ar("0 هالر", "هالر واحد", "هالران", "{n} هالرات", "{n} هالراً", "{n} هالر"), "zh" to zh("{n} 赫勒"),
+    ),
+    "say_sen" to mapOf(
+        "en" to two("{n} sen", "{n} sen"), "uk" to uk("{n} сен", "{n} сени", "{n} сенів"),
+        "de" to two("{n} Sen", "{n} Sen"), "sk" to sk("{n} sen", "{n} seny", "{n} senov"),
+        "ar" to ar("0 سن", "سن واحد", "سنان", "{n} سن", "{n} سن", "{n} سن"), "zh" to zh("{n} 仙"),
+    ),
 )

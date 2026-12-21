@@ -2,6 +2,7 @@
 
 package app.flowi.ui.stats
 
+import app.flowi.ui.components.Text
 import app.flowi.ui.components.shown
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.layout.*
@@ -192,7 +193,7 @@ fun StatsScreen(vm: StatsViewModel, th: AppThemeData, tr: Map<String, String>, s
                         }
                         map.toSortedMap().toList()
                     }
-                    AnimatedBarChart(barData, th)
+                    AnimatedBarChart(barData, th, sym)
                 }
             }
         }

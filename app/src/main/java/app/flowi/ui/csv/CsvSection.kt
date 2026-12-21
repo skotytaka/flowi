@@ -1,5 +1,6 @@
 package app.flowi.ui.csv
 
+import app.flowi.ui.components.FieldOpener
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,7 +32,7 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -185,7 +186,7 @@ private fun <T> Choice(label: String, options: List<Pair<T, String>>, selected: 
             value = options.firstOrNull { it.first == selected }?.second ?: "", onValueChange = {}, label = { Text(label) }, readOnly = true, singleLine = true,
             colors = otfColors(th), shape = RoundedCornerShape(12.dp), trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) }, modifier = Modifier.fillMaxWidth(),
         )
-        Box(Modifier.matchParentSize().clickable(role = Role.DropdownList, onClickLabel = label) { open = true })
+        FieldOpener(label, options.firstOrNull { it.first == selected }?.second.orEmpty()) { open = true }
         DropdownMenu(open, { open = false }, containerColor = th.cardBg) {
             options.forEach { (v, text) -> DropdownMenuItem(text = { Text(text, color = th.fg) }, onClick = { open = false; onPick(v) }) }
         }

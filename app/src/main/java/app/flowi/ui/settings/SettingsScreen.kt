@@ -2,6 +2,10 @@
 
 package app.flowi.ui.settings
 
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.ui.semantics.Role
+import androidx.compose.material3.IconButton
+import app.flowi.ui.components.Text
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -198,7 +202,7 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                                     .aspectRatio(1f)
                                     .clip(RoundedCornerShape(10.dp))
                                     .background(if (selected) th.accent else th.fg.copy(alpha = 0.06f))
-                                    .clickable { vm.setMonthResetDay(day) },
+                                    .selectable(selected, role = Role.RadioButton) { vm.setMonthResetDay(day) },
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -471,13 +475,9 @@ fun SettingsScreen(vm: SettingsViewModel, budgetVm: BudgetViewModel, th: AppThem
                     trailingIcon = {
                         // v0.9.1: one tap wipes the stored key
                         if (keyShown.isNotEmpty()) {
-                            Icon(
-                                Icons.Default.Delete, contentDescription = t(tr, "delete"),
-                                tint = kBad.copy(alpha = 0.8f),
-                                modifier = Modifier
-                                    .size(20.dp)
-                                    .clickable { keyField = ""; vm.setApiKey("") }
-                            )
+                            IconButton(onClick = { keyField = ""; vm.setApiKey("") }) {
+                                Icon(Icons.Default.Delete, t(tr, "delete"), Modifier.size(20.dp), tint = kBad.copy(alpha = 0.8f))
+                            }
                         }
                     }
                 )
@@ -544,7 +544,7 @@ fun AboutContent(th: AppThemeData, tr: Map<String, String>, logoRes: Int) {
             Modifier
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
-                .clickable { uriHandler.openUri("https://github.com/skotytaka") }
+                .clickable(role = Role.Button) { uriHandler.openUri("https://github.com/skotytaka") }
                 .background(th.fg.copy(alpha = 0.04f))
                 .padding(12.dp),
             horizontalArrangement = Arrangement.SpaceBetween,

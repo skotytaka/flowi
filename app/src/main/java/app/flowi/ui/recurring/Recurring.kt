@@ -2,6 +2,7 @@
 
 package app.flowi.ui.recurring
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -31,7 +32,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
-import androidx.compose.material3.Text
+import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -313,7 +314,7 @@ fun RuleDialog(existing: RecurringRule?, vm: BudgetViewModel, language: String, 
                         (1..7).forEach { d ->
                             val sel = d == weekday
                             Box(
-                                Modifier.clip(RoundedCornerShape(10.dp))
+                                Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(10.dp))
                                     .background(if (sel) th.accent else th.fg.copy(alpha = 0.06f))
                                     .clickable(role = Role.RadioButton) { weekday = d }
                                     .semantics { selected = sel }

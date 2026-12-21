@@ -2,6 +2,13 @@
 
 package app.flowi.ui.dialogs
 
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.material3.minimumInteractiveComponentSize
+import app.flowi.ui.components.Text
 import app.flowi.ui.components.shown
 import androidx.compose.foundation.background
 import app.flowi.domain.budget.BudgetCalculator
@@ -717,7 +724,7 @@ fun SplitExpenseDialog(
                                     .fillMaxWidth()
                                     .clip(RoundedCornerShape(12.dp))
                                     .border(1.dp, th.fg.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                                    .clickable { menuFor = i }
+                                    .clickable(role = Role.DropdownList, onClickLabel = t(tr, "category")) { menuFor = i }
                                     .padding(horizontal = 10.dp, vertical = 14.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment     = Alignment.CenterVertically
@@ -764,10 +771,12 @@ fun SplitExpenseDialog(
                         if (parts.size > 2) {
                             Box(
                                 Modifier
+                                    .minimumInteractiveComponentSize()
                                     .size(26.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(kBad.copy(alpha = 0.12f))
-                                    .clickable { parts.removeAt(i) },
+                                    .clickable(role = Role.Button) { parts.removeAt(i) }
+                                    .clearAndSetSemantics { contentDescription = "${t(tr, "delete")}: ${catPath(data, part.first, tr)}"; role = Role.Button; onClick { parts.removeAt(i); true } },
                                 contentAlignment = Alignment.Center
                             ) { Text("×", color = kBad, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
                         }

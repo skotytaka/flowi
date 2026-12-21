@@ -1,5 +1,8 @@
 package app.flowi.ui.lock
 
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -12,7 +15,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.Text
+import app.flowi.ui.components.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
@@ -32,7 +35,9 @@ import app.flowi.ui.theme.AppThemeData
 fun PinDots(slots: Int, filled: Int, th: AppThemeData, modifier: Modifier = Modifier) {
     val count = if (slots > 0) slots else maxOf(4, filled)
     CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
-        Row(modifier, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+        // says how many digits are in, never which
+        val said = "$filled / $count"
+        Row(modifier.semantics { contentDescription = said; liveRegion = LiveRegionMode.Polite }, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
             repeat(count) { i ->
                 val on = i < filled
                 Box(
@@ -96,7 +101,7 @@ private fun PadKey(
     Box(
         modifier.aspectRatio(1.25f).clip(CircleShape)
             .background(if (filled) th.fg.copy(alpha = 0.06f) else th.fg.copy(alpha = 0f))
-            .clickable(enabled = enabled, onClick = onClick),
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
 }

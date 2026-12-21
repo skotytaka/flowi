@@ -1,5 +1,6 @@
 package app.flowi.ui.tags
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -18,7 +19,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Text
+import app.flowi.ui.components.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
@@ -54,7 +55,7 @@ import app.flowi.ui.theme.otfColors
 @Composable
 fun Pill(text: String, selected: Boolean, th: AppThemeData, onClick: () -> Unit) {
     Box(
-        Modifier.clip(RoundedCornerShape(50))
+        Modifier.minimumInteractiveComponentSize().clip(RoundedCornerShape(50))
             .background(if (selected) th.accent else th.fg.copy(alpha = 0.07f))
             .clickable(role = Role.Checkbox, onClick = onClick)
             .semantics { this.selected = selected }

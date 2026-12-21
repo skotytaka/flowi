@@ -1,5 +1,6 @@
 package app.flowi.ui.components
 
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.clickable
@@ -9,7 +10,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.text.TextAutoSize
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -88,7 +88,7 @@ fun Money.shownWhole(sym: String): String = AmountMasker.whole(this, sym, LocalH
 @Composable
 fun HideAmountsButton(hidden: Boolean, color: Color, label: String, onToggle: () -> Unit) {
     Box(
-        Modifier.size(36.dp).clip(CircleShape)
+        Modifier.minimumInteractiveComponentSize().size(36.dp).clip(CircleShape)
             .clickable(role = Role.Button, onClickLabel = label, onClick = onToggle)
             .semantics { contentDescription = label },
         contentAlignment = Alignment.Center

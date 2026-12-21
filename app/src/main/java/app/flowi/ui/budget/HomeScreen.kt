@@ -2,6 +2,10 @@
 
 package app.flowi.ui.budget
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import app.flowi.ui.components.Text
 import app.flowi.ui.components.shown
 import app.flowi.ui.components.HideAmountsButton
 import app.flowi.ui.components.LocalHideAmounts
@@ -292,6 +296,20 @@ fun HomeScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<Stri
                         ) { openSwipeKey = null; deleteCategory = cat }
                     },
                     modifier = Modifier
+                        .semantics {
+                            fun step(by: Int): Boolean {
+                                val from = order.indexOf(id); val to = from + by
+                                if (from < 0 || to !in order.indices) return false
+                                vm.setCategoryOrder(order.toMutableList().apply { add(to, removeAt(from)) })
+                                return true
+                            }
+                            customActions = listOf(
+                                CustomAccessibilityAction(t(tr, "edit")) { editCategory = cat; true },
+                                CustomAccessibilityAction(t(tr, "delete")) { deleteCategory = cat; true },
+                                CustomAccessibilityAction(t(tr, "move_up")) { step(-1) },
+                                CustomAccessibilityAction(t(tr, "move_down")) { step(1) },
+                            )
+                        }
                         .then(
                             if (isDragging)
                                 Modifier.zIndex(1f).graphicsLayer {

@@ -2,6 +2,7 @@
 
 package app.flowi.ui
 
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -37,7 +38,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Text
+import app.flowi.ui.components.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -302,7 +303,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     ) {
                         ExtendedFloatingActionButton(
                             text           = { Text(t(tr,"smart_receipt"), fontSize = 13.sp) },
-                            icon           = { Text("🧾") },
+                            icon           = { Text("🧾", Modifier.clearAndSetSemantics {}) },
                             onClick        = { fabOpen = false; smartReceipt = true },
                             containerColor = th.cardBg,
                             contentColor   = th.fg
@@ -315,7 +316,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     ) {
                         ExtendedFloatingActionButton(
                             text           = { Text(t(tr,"smart_title"), fontSize = 13.sp) },
-                            icon           = { Text("✎") },
+                            icon           = { Text("✎", Modifier.clearAndSetSemantics {}) },
                             onClick        = { fabOpen = false; smartText = true },
                             containerColor = th.cardBg,
                             contentColor   = th.fg
@@ -329,7 +330,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     ) {
                         ExtendedFloatingActionButton(
                             text           = { Text(t(tr,"add_transfer"), fontSize = 13.sp) },
-                            icon           = { Text(flowArrow(), color = th.accent, fontWeight = FontWeight.Bold) },
+                            icon           = { Text(flowArrow(), Modifier.clearAndSetSemantics {}, color = th.accent, fontWeight = FontWeight.Bold) },
                             onClick        = { fabOpen = false; quickTransfer = true },
                             containerColor = th.cardBg,
                             contentColor   = th.fg
@@ -342,7 +343,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     ) {
                         ExtendedFloatingActionButton(
                             text           = { Text(t(tr,"split_expense"), fontSize = 13.sp) },
-                            icon           = { Text("⇄", color = kBad, fontWeight = FontWeight.Bold) },
+                            icon           = { Text("⇄", Modifier.clearAndSetSemantics {}, color = kBad, fontWeight = FontWeight.Bold) },
                             onClick        = { fabOpen = false; quickSplit = true },
                             containerColor = th.cardBg,
                             contentColor   = th.fg
@@ -355,7 +356,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     ) {
                         ExtendedFloatingActionButton(
                             text           = { Text(t(tr,"add_income"), fontSize = 13.sp) },
-                            icon           = { Text("↑", color = kGood, fontWeight = FontWeight.Bold) },
+                            icon           = { Text("↑", Modifier.clearAndSetSemantics {}, color = kGood, fontWeight = FontWeight.Bold) },
                             onClick        = { fabOpen = false; quickIncome = true },
                             containerColor = th.cardBg,
                             contentColor   = th.fg
@@ -368,7 +369,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                     ) {
                         ExtendedFloatingActionButton(
                             text           = { Text(t(tr,"add_expense"), fontSize = 13.sp) },
-                            icon           = { Text("↓", color = kBad, fontWeight = FontWeight.Bold) },
+                            icon           = { Text("↓", Modifier.clearAndSetSemantics {}, color = kBad, fontWeight = FontWeight.Bold) },
                             onClick        = { fabOpen = false; quickExpense = true },
                             containerColor = th.cardBg,
                             contentColor   = th.fg
@@ -380,7 +381,7 @@ fun FlowiApp(settings: AppSettings, th: AppThemeData, tr: Map<String, String>) {
                         contentColor   = th.bg
                     ) {
                         val rot by animateFloatAsState(if (fabOpen) 45f else 0f, tween(220), label = "fabRot")
-                        Icon(Icons.Default.Add, null, Modifier.rotate(rot))
+                        Icon(Icons.Default.Add, t(tr, if (fabOpen) "close" else "add_entry"), Modifier.rotate(rot))
                     }
                 }
             }

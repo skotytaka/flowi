@@ -2,6 +2,7 @@
 
 package app.flowi.ui.history
 
+import app.flowi.ui.components.Text
 import app.flowi.ui.components.shown
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
@@ -160,6 +161,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                                 amountText  = x.amount.inCurrency(accountCur(x), if (x.isIncome) "+" else "−"),
                                 amountColor = if (x.isIncome) kGood else kBad,
                                 th          = th,
+                                tr          = tr,
                                 onEdit      = { if (x.isIncome) editInc = x else editExp = x },
                                 onDelete    = { vm.deleteTxn(x.id) },   // undo from the snackbar
                                 modifier    = Modifier.animateItem()
@@ -175,6 +177,7 @@ fun HistoryScreen(vm: BudgetViewModel, lang: String, th: AppThemeData, tr: Map<S
                                 ),
                                 amountColor = th.fg,
                                 th          = th,
+                                tr          = tr,
                                 onEdit      = { editTr = trf },
                                 onDelete    = { vm.deleteTransfer(trf.id) },
                                 modifier    = Modifier.animateItem()

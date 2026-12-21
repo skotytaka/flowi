@@ -638,4 +638,10 @@ internal val kSk: Map<String, String> = mapOf(
     "widget_no_goals"          to "Zatiaľ žiadny cieľ sporenia. Nastav ho v kategórii typu Sporenie / Fond.",
     "widget_amounts"           to "Zobraziť sumy vo widgetoch",
     "widget_amounts_note"      to "Widgety sú na ploche telefónu, mimo tohto zámku. Vypnuté: kým je zámok zapnutý, ukazujú ••••.",
+    "add_entry"                to "Pridať záznam",
+    "close"                    to "Zavrieť",
+    "month_before"             to "Predchádzajúci mesiac",
+    "month_after"              to "Nasledujúci mesiac",
+    "say_hidden"               to "skrytá suma",
+    "say_minus"                to "mínus",
 )

@@ -2,6 +2,7 @@
 
 package app.flowi.ui.settings
 
+import app.flowi.ui.components.Text
 import app.flowi.ui.components.shown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape

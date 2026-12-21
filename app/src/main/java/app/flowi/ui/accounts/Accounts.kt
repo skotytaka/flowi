@@ -2,6 +2,9 @@
 
 package app.flowi.ui.accounts
 
+import app.flowi.ui.components.FieldOpener
+import androidx.compose.material3.minimumInteractiveComponentSize
+import app.flowi.ui.components.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -268,11 +271,11 @@ fun AccountPicker(
             shape = RoundedCornerShape(12.dp),
             leadingIcon = { AccountBadge(current, 26) },
             trailingIcon = {
-                Icon(Icons.Default.ArrowDropDown, null, tint = th.fg,
-                    modifier = Modifier.clickable(role = Role.Button, onClickLabel = label) { expanded = true })
+                Icon(Icons.Default.ArrowDropDown, null, tint = th.fg)
             },
             modifier = Modifier.fillMaxWidth()
         )
+        FieldOpener(label, current?.let { "${it.name} · ${it.currency}" }.orEmpty()) { expanded = true }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }, modifier = Modifier.background(th.cardBg)) {
             options.forEach { a ->
                 DropdownMenuItem(
@@ -335,7 +338,7 @@ fun AccountDialog(
                     (kAccountEmoji + kAccountIcons.keys.map { "mi:$it" }).forEach { key ->
                         val sel = icon == key || (icon.isBlank() && key == kAccountEmoji.first())
                         Box(
-                            Modifier.size(40.dp).clip(CircleShape)
+                            Modifier.minimumInteractiveComponentSize().size(40.dp).clip(CircleShape)
                                 .border(if (sel) 2.dp else 1.dp, if (sel) th.accent else th.fg.copy(alpha = 0.15f), CircleShape)
                                 .clickable(role = Role.RadioButton) { icon = key }
                                 .semantics { this.selected = sel },
@@ -354,7 +357,7 @@ fun AccountDialog(
                     kChartColors.forEachIndexed { i, c ->
                         val sel = i == color
                         Box(
-                            Modifier.size(32.dp).clip(CircleShape).background(c)
+                            Modifier.minimumInteractiveComponentSize().size(32.dp).clip(CircleShape).background(c)
                                 .border(if (sel) 3.dp else 0.dp, th.fg, CircleShape)
                                 .clickable(role = Role.RadioButton, onClickLabel = "${i + 1}") { color = i }
                                 .semantics { this.selected = sel; contentDescription = "${t(tr, "account_color")} ${i + 1}" }
@@ -369,11 +372,11 @@ fun AccountDialog(
                         label = { Text(t(tr, "account_currency")) },
                         colors = otfColors(th), shape = RoundedCornerShape(12.dp),
                         trailingIcon = {
-                            if (!used) Icon(Icons.Default.ArrowDropDown, null, tint = th.fg,
-                                modifier = Modifier.clickable(role = Role.Button) { currencyOpen = true })
+                            if (!used) Icon(Icons.Default.ArrowDropDown, null, tint = th.fg)
                         },
                         modifier = Modifier.fillMaxWidth()
                     )
+                    if (!used) FieldOpener(t(tr, "account_currency"), Currencies.displayName(currency, language)) { currencyOpen = true }
                     DropdownMenu(expanded = currencyOpen, onDismissRequest = { currencyOpen = false }, modifier = Modifier.background(th.cardBg)) {
                         Currencies.all.forEach { cur ->
                             DropdownMenuItem(
@@ -465,9 +468,10 @@ fun AccountGroupPicker(data: BudgetData, groupId: Long?, th: AppThemeData, tr: M
         OutlinedTextField(
             value = current?.name ?: t(tr, "no_group"), onValueChange = {}, readOnly = true, singleLine = true,
             label = { Text(t(tr, "account_group")) }, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
-            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg, modifier = Modifier.clickable(role = Role.Button) { open = true }) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) },
             modifier = Modifier.fillMaxWidth()
         )
+        FieldOpener(t(tr, "account_group"), current?.name ?: t(tr, "no_group")) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(th.cardBg)) {
             DropdownMenuItem(text = { Text(t(tr, "no_group"), color = th.fg) }, onClick = { onSelect(null); open = false })
             data.groups.sortedWith(compareBy({ it.sortOrder }, { it.id })).forEach { g ->

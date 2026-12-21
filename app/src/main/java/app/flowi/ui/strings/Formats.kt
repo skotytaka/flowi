@@ -31,8 +31,14 @@ object Formats {
         return DecimalFormat(pattern, s)
     }
 
-    /** "20 Dec 2026" for yyyy-MM-dd; anything else stays as it is. */
+    private val arabicDate = DateTimeFormatter.ofPattern("dd/MM/yyyy", Locale.ROOT)
+
+    /**
+     * "20 Dec 2026" for yyyy-MM-dd; anything else stays as it is. In Arabic
+     * 20/12/2026, kept in one piece: beside a Latin word it would fall apart.
+     */
     fun date(iso: String, language: String): String = runCatching {
+        if (language == "ar") return "\u2066${arabicDate.format(LocalDate.parse(iso))}\u2069"
         DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM).withLocale(locale(language)).format(LocalDate.parse(iso)).replace(' ', '\u00A0')   // never breaks the line
     }.getOrDefault(iso)
 }

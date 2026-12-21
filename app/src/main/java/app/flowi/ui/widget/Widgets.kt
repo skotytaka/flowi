@@ -54,6 +54,7 @@ import app.flowi.data.notify.OpenTarget
 import app.flowi.domain.currency.Currencies
 import app.flowi.domain.model.Money
 import app.flowi.ui.components.AmountMasker
+import app.flowi.ui.components.Spoken
 import app.flowi.ui.strings.Formats
 import app.flowi.ui.strings.kT
 import app.flowi.ui.strings.t
@@ -113,7 +114,7 @@ private fun WidgetScope.Card(open: Intent, content: @Composable () -> Unit) {
 @Composable
 private fun WidgetScope.Line(text: String, size: TextUnit, color: Color = th.fg, bold: Boolean = false, lines: Int = 1, modifier: GlanceModifier = GlanceModifier) =
     // the isolate keeps Arabic sentences right to left on a phone that is not
-    Text(if (s.settings.language == "ar") "\u2067$text\u2069" else text, modifier, TextStyle(fixed(color), size, if (bold) FontWeight.Bold else FontWeight.Normal, textAlign = if (mirrored) TextAlign.End else TextAlign.Start), maxLines = lines)
+    Text(if (s.settings.language == "ar") "\u2067$text\u2069" else text, Spoken.of(text, s.settings.language)?.let { said -> modifier.semantics { contentDescription = said } } ?: modifier, TextStyle(fixed(color), size, if (bold) FontWeight.Bold else FontWeight.Normal, textAlign = if (mirrored) TextAlign.End else TextAlign.Start), maxLines = lines)
 
 /** Quieter text; mixed with the background because a widget text has no transparency of its own. */
 private val WidgetScope.soft: Color get() = Color(

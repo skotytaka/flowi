@@ -2,6 +2,8 @@
 
 package app.flowi.ui.rates
 
+import app.flowi.ui.components.FieldOpener
+import app.flowi.ui.components.Text
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -59,9 +61,10 @@ fun CurrencyDropdown(value: String, label: String, th: AppThemeData, modifier: M
         OutlinedTextField(
             value = "$value  ${Currencies.symbol(value)}", onValueChange = {}, readOnly = true, singleLine = true,
             label = { Text(label) }, colors = otfColors(th), shape = RoundedCornerShape(12.dp),
-            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg, modifier = Modifier.clickable(role = Role.Button, onClickLabel = label) { open = true }) },
+            trailingIcon = { Icon(Icons.Default.ArrowDropDown, null, tint = th.fg) },
             modifier = Modifier.fillMaxWidth()
         )
+        FieldOpener(label, value) { open = true }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }, modifier = Modifier.background(th.cardBg)) {
             Currencies.all.forEach { c ->
                 DropdownMenuItem(text = { Text("${c.code}  ${c.symbol}", color = th.fg) }, onClick = { onSelect(c.code); open = false })

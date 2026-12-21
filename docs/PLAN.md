@@ -28,7 +28,7 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 | 4 Everyday tracking | Done, awaiting the owner's manual check | 1.0.0-alpha05 (versionCode 104) |
 | 5 Planning | Done, awaiting the owner's manual check | 1.0.0-alpha06 (versionCode 105) |
 | 6 Insights and AI | Done, awaiting the owner's manual check | 1.0.0-alpha07 (versionCode 106) |
-| 7 Convenience and polish | In progress | |
+| 7 Convenience and polish | Done, awaiting the owner's manual check; Slovak bank presets wait for sample files | 1.0.0-alpha08 (versionCode 107) |
 
 **1b notes.** Room schema stays v1 (no migration needed; alpha01 data is kept as is). Item 2's planned "export old data" button is on a screen shown instead of the app when the `jb_v3` move fails; the app no longer runs on the old data in that case. Charts keep a left-to-right axis in Arabic. Amount fields also accept a comma as decimal separator. Desugaring (item 9) was dropped by decision 7.
 
@@ -43,6 +43,8 @@ Starting point: version 0.9.7, as in `C:\Users\skoty\Documents\Work\Programing\P
 ---
 
 **6 notes.** No schema change. Models: `gemini-3.5-flash-lite` (the old `gemini-2.0-flash` was shut down in June 2026), `gpt-6-luna` (`gpt-4o-mini` ends in January 2027), `claude-haiku-5-5`; still plain HTTP without a library. The JSON schema has no names in it, because providers may keep a schema longer than a message; names are only in the prompt. Every value from a provider is checked against the user's own data: unknown categories, accounts and tags are dropped, an entry without a usable amount is left out. Speech opens the phone's own speech dialog (`ACTION_RECOGNIZE_SPEECH`, offline preferred) instead of `SpeechRecognizer`, which would need the microphone permission. Consent is stored per provider, separately for text and pictures, and is not exported. When the provider cannot be reached, text is read on the phone. Review follows the same overdraft rule as the entry dialogs. The comparison counts both months up to the same day; MAD counts as at least 5 % of the median, minimum history 8 expenses in a year.
+
+**7 notes.** No schema change. New library: `androidx.glance:glance-appwidget` 1.2.0 (stable). CSV import does not apply the overdraft rule to history; text → category choices are not stored, earlier entries with the same description give the suggestion. No bank presets: they wait for sample exports from Tatra banka, Slovenská sporiteľňa and VÚB. Arabic keeps the digits 0-9. The home layout is part of the data and travels in backups; entries waiting for an OK and missing-rate notices are always shown. The first-start pages appear only on an empty install. Widgets only read data; they are redrawn when data, settings, rates or the lock change, by the daily job and after a rate download. With the app lock on they hide amounts unless "Show amounts in widgets" is on (kept with the lock settings, not in backups). The widget progress bar fills from the phone's reading side, which can differ from the app's language. The tile and the widget list use the phone's language until the tile was opened once. Amounts are put into words for screen readers in one place (`ui/components/Speech.kt`), which works on the finished text. Calendar days stay smaller than 48 dp because seven must fit in a row.
 
 ## 1. Current architecture (0.9.7)
 
@@ -167,7 +169,7 @@ Rollover per category (carry over, move to a savings category, reset; optional n
 ### Phase 6: Insights and AI (done)
 Natural-language entry (text and `SpeechRecognizer`, on-device on API 31+ when available) → provider via `Ai.kt` with only category, account, currency and tag names, today and main currency → strict JSON schema, validated → review screen, never auto-saved. First-use consent screen naming the provider and data. Local fallback parser (amount, category name match, today/yesterday). Receipt scan: downscale to about 1600 px, re-encode as JPEG (drops EXIF), send only to providers that accept images, draft (possibly split) transactions, delete the temp image unless attached. Month-vs-month comparison and a 6-month trend respecting the reset day. Offline insights: biggest categories, unusual expenses (amount > median + 3 × MAD for that category, with a minimum history), longest no-spend streak, recurring payments whose amount went up.
 
-### Phase 7: Convenience and polish
+### Phase 7: Convenience and polish (done)
 CSV export (period, columns, unencrypted warning) and a general importer (column mapping, date format, decimal separator, debit/credit columns, preview, duplicate detection by date + amount + description, text → category mapping). **Bank presets: I will stop and ask you for sample exports from Tatra banka, Slovenská sporiteľňa and VÚB first.** Glance widgets (balance, safe-to-spend, goal, category, quick-add) following theme and hide-amounts. Quick Settings tile (unlock first if locked). Home layout editor (show, hide, reorder blocks). Slovak with proper plural forms: I will add a small `plural(key, n)` helper with CLDR-style rules per language (Ukrainian, Arabic and Slovak all need more than two forms), and locale-aware number and date formatting everywhere. Onboarding. Accessibility pass (content descriptions, 48 dp targets, TalkBack money reading such as "12 euros 50 cents").
 
 ## 7. How each phase ends

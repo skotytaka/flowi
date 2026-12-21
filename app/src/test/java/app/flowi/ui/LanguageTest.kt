@@ -76,6 +76,8 @@ class LanguageTest {
             val d = Formats.date("2026-12-20", l)
             assertTrue("$l $d", "2026" in d && "20" in d)
         }
+        assertEquals("\u206620/12/2026\u2069", Formats.date("2026-12-20", "ar"))
         assertEquals("sometime", Formats.date("sometime", "en"))
+        assertEquals("sometime", Formats.date("sometime", "ar"))
     }
 }

@@ -5,7 +5,7 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha07 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha08 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
@@ -68,6 +68,8 @@ Personal budget planner for Android. Income is split across categories by rule, 
 **Storage and backup**
 - Data is stored in a local Room (SQLite) database; money is kept as exact cents, exchange rates as exact decimals, and every total is computed from the entries
 - Nothing goes to Google's cloud backup or device transfer: data leaves the phone only as a file you export
+- Export entries as a CSV table (period, columns and number style of your choice; the file is not encrypted, and Flowi says so)
+- Import a CSV table from a bank or another app: choose what each column is, check the preview, map texts to categories; entries that already exist are marked and left out unless you add them
 - Export all data to a file, optionally encrypted with a password (AES-256-GCM, key from PBKDF2-SHA256 with 600,000 iterations); import detects encrypted, plain and 0.9.x files
 - Full backup (.zip) with the photos of your entries, also encrypted when you set a password; the normal backup has no photos
 - Automatic backup weekly or monthly to a folder you choose, keeping the last 3/5/10/20 files, optionally encrypted
@@ -83,9 +85,17 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Hide amounts: one tap on the eye in the Budget screen shows every amount in the app as ••••
 
 **Personalisation**
-- Languages: English, Ukrainian, German, Arabic (right-to-left layout), Chinese
+- Languages: English, Ukrainian, German, Slovak, Arabic (right-to-left layout), Chinese; numbers, dates and plural forms follow the language
+- First-start pages: language and theme, your money now, starter categories, or restoring a backup
+- Home layout: show, hide and reorder the blocks of the Budget screen
+- Home-screen widgets: total money, safe to spend, one savings goal, one category, and quick add. They follow the theme and the hidden amounts; with the app lock on they show •••• unless you allow amounts in Settings
+- Quick Settings tile "Add expense"
 - Currencies: US dollar, euro, hryvnia, pound, zloty, koruna, rupiah (USD, EUR, UAH, GBP, PLN, CZK, IDR)
 - Themes: Matcha, Midnight, Sakura, Cruel Angel, Mandarin (the app icon follows the theme)
+
+**Accessibility**
+- Screen readers hear amounts in words ("12 euros 50 cents") in every language, and every button has a name; swiping and dragging have actions in the TalkBack menu
+- Touch targets of at least 48 dp for small buttons (days in calendars are smaller), layouts for large fonts
 
 ## Build
 
@@ -121,6 +131,10 @@ app/src/main/java/app/flowi/
   data/ai/              AI providers: requests, answers, reading entries
   domain/smart/         entries from text without internet, checks of AI answers
   domain/insight/       month comparison, trend, unusual expenses, streaks
+  domain/csv/           CSV reading, import checks and export (pure Kotlin)
+  ui/csv/               CSV export and import screens
+  ui/onboarding/        first-start pages
+  ui/widget/            home-screen widgets, their setup screen, Quick Settings tile
   ui/smart/             type, say or scan an entry and the review list
   domain/recurring/     recurring dates and rules (pure Kotlin)
   domain/search/        history filters

@@ -2,6 +2,16 @@
 
 package app.flowi.ui.components
 
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.collapse
+import androidx.compose.ui.semantics.expand
 import android.graphics.Paint as NativePaint
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
@@ -73,7 +83,6 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -142,6 +151,7 @@ fun StatMini(value: String, label: String, tint: Color, modifier: Modifier = Mod
     }
 }
 
+@OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 @Composable
 fun PeriodChips(
     options: List<Pair<String, String>>,
@@ -149,7 +159,8 @@ fun PeriodChips(
     th: AppThemeData,
     onSelect: (String) -> Unit
 ) {
-    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    // a second line when a large font does not fit
+    androidx.compose.foundation.layout.FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEach { (key, label) ->
             FilterChip(
                 selected = selected == key,
@@ -192,7 +203,8 @@ fun SegmentedToggle(
                     .weight(1f)
                     .clip(RoundedCornerShape(10.dp))
                     .background(bg)
-                    .clickable { onSelect(i) }
+                    .selectable(selected, role = Role.Tab) { onSelect(i) }
+                    .heightIn(min = 40.dp)
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -293,7 +305,7 @@ fun CategoryCard(
                 }
                 Spacer(Modifier.width(8.dp))
                 SmallActionBox(bg = th.accent, onClick = onSpend) {
-                    Icon(Icons.Default.Add, null, tint = th.bg, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Add, "${t(tr, "add_expense")}: $name", tint = th.bg, modifier = Modifier.size(18.dp))
                 }
             }
 
@@ -334,7 +346,7 @@ fun CategoryCard(
             // Subcategories spend from this budget; a tap adds an expense to one
             children.forEach { (id, childName, childSpent) ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable { onSpendChild(id) }.padding(vertical = 6.dp),
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp)).clickable(role = Role.Button, onClickLabel = t(tr, "add_expense")) { onSpendChild(id) }.heightIn(min = 40.dp).padding(vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(childName, color = th.fg.copy(alpha = 0.75f), fontSize = 13.sp, modifier = Modifier.weight(1f).padding(start = 10.dp))
@@ -350,10 +362,11 @@ fun CategoryCard(
 fun SmallActionBox(bg: Color, onClick: () -> Unit, content: @Composable () -> Unit) {
     Box(
         Modifier
+            .minimumInteractiveComponentSize()      // a 48 dp target around the small box
             .size(32.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(bg)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) { content() }
 }
@@ -367,6 +380,7 @@ fun HistoryRow(
     amountText: String,
     amountColor: Color,
     th: AppThemeData,
+    tr: Map<String, String>,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     modifier: Modifier = Modifier
@@ -378,13 +392,19 @@ fun HistoryRow(
         elevation = CardDefaults.cardElevation(0.dp)
     ) {
         Row(
-            Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
-            verticalAlignment     = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            Modifier.padding(start = 12.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            verticalAlignment     = Alignment.CenterVertically
         ) {
+            val large = LocalDensity.current.fontScale >= 1.3f      // the amount goes under the title
+            // read out as one entry
+            Row(
+                Modifier.weight(1f).semantics(mergeDescendants = true) {},
+                verticalAlignment     = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
             // Leading avatar with the first letter of the category / source
             Box(
-                Modifier.size(38.dp).background(th.accent.copy(alpha = 0.14f), CircleShape),
+                Modifier.clearAndSetSemantics {}.size(38.dp).background(th.accent.copy(alpha = 0.14f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -397,18 +417,20 @@ fun HistoryRow(
                     title, fontWeight = FontWeight.SemiBold, color = th.fg,
                     fontSize = 14.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
                 )
+                if (large) Text(amountText, color = amountColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                 Text(
                     subtitle, color = th.fg.copy(alpha = 0.45f), fontSize = 11.sp,
                     maxLines = 3, overflow = TextOverflow.Ellipsis
                 )
             }
-            Text(amountText, color = amountColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (!large) Text(amountText, color = amountColor, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
+            }
+            Row(Modifier.padding(start = 2.dp)) {
                 SmallActionBox(bg = th.fg.copy(alpha = 0.07f), onClick = onEdit) {
-                    Icon(Icons.Default.Edit, null, tint = th.fg.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
+                    Icon(Icons.Default.Edit, "${t(tr, "edit")}: $title", tint = th.fg.copy(alpha = 0.6f), modifier = Modifier.size(15.dp))
                 }
                 SmallActionBox(bg = kBad.copy(alpha = 0.12f), onClick = onDelete) {
-                    Icon(Icons.Default.Delete, null, tint = kBad, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Default.Delete, "${t(tr, "delete")}: $title", tint = kBad, modifier = Modifier.size(15.dp))
                 }
             }
         }
@@ -435,7 +457,8 @@ fun AccordionSection(
             Row(
                 Modifier
                     .fillMaxWidth()
-                    .clickable(onClick = onToggle)
+                    .clickable(role = Role.Button, onClick = onToggle)
+                    .semantics { if (expanded) collapse { onToggle(); true } else expand { onToggle(); true } }
                     .padding(16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment     = Alignment.CenterVertically
@@ -491,7 +514,8 @@ fun SquareOptionRow(
         Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(10.dp))
-            .clickable(onClick = onClick)
+            .selectable(selected, role = Role.RadioButton, onClick = onClick)
+            .heightIn(min = 48.dp)
             .padding(vertical = 9.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
@@ -534,11 +558,11 @@ fun SquareSegmented(
             Box(
                 Modifier
                     .weight(1f)
-                    .heightIn(min = 42.dp)
+                    .heightIn(min = 48.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(bg)
                     .border(1.dp, bd, RoundedCornerShape(10.dp))
-                    .clickable { onSelect(key) },
+                    .selectable(sel, role = Role.RadioButton) { onSelect(key) },
                 contentAlignment = Alignment.Center
             ) {
                 FitText(
@@ -594,14 +618,17 @@ fun AnimatedDonutChart(
 }
 
 @Composable
-fun AnimatedBarChart(entries: List<Pair<String, Money>>, th: AppThemeData) {
+fun AnimatedBarChart(entries: List<Pair<String, Money>>, th: AppThemeData, sym: String) {
     if (entries.isEmpty()) return
+    // a drawing says nothing to a screen reader: read out the bars that are not empty
+    val inWords = entries.filter { !it.second.isZero }.map { (label, m) -> "$label: ${m.shown(sym)}" }.joinToString(", ")
+    val spoken = Spoken.of(inWords, LocalLanguage.current) ?: inWords
     val anim = remember(entries) { Animatable(0f) }
     LaunchedEffect(entries) { anim.animateTo(1f, tween(750, easing = EaseOutCubic)) }
 
     val maxVal = entries.maxOf { it.second.minor }.coerceAtLeast(1L).toDouble()
 
-    Canvas(Modifier.fillMaxWidth().height(210.dp).padding(bottom = 4.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(210.dp).padding(bottom = 4.dp).semantics { contentDescription = spoken }) {
         val labelH = 22.dp.toPx()
         val chartH = size.height - labelH
         val total  = entries.size.coerceAtLeast(1)
@@ -634,7 +661,7 @@ fun AnimatedBarChart(entries: List<Pair<String, Money>>, th: AppThemeData) {
 @Composable
 fun LegendRow(color: Color, label: String, value: String, share: String, th: AppThemeData) {
     Row(
-        Modifier.fillMaxWidth().padding(vertical = 5.dp),
+        Modifier.fillMaxWidth().semantics(mergeDescendants = true) {}.padding(vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(12.dp).background(color, RoundedCornerShape(4.dp)))
@@ -683,6 +710,7 @@ fun SwipeRevealBox(
         Row(
             Modifier
                 .matchParentSize()
+                .then(if (isOpen) Modifier else Modifier.clearAndSetSemantics {})     // invisible: not for screen readers either
                 .graphicsLayer {
                     val progress = (-offsetX.value / revealPx).coerceIn(0f, 1f)
                     alpha  = progress
@@ -872,7 +900,7 @@ fun DateField(
                 .fillMaxWidth()
                 .clip(RoundedCornerShape(12.dp))
                 .border(1.dp, th.fg.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
-                .clickable { showPicker = true }
+                .clickable(role = Role.Button, onClickLabel = t(tr, "pick_date")) { showPicker = true }
                 .padding(horizontal = 14.dp, vertical = 13.dp),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment     = Alignment.CenterVertically
@@ -933,9 +961,9 @@ fun CalendarPickerDialog(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
-                        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                        Modifier.minimumInteractiveComponentSize().size(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(th.fg.copy(alpha = 0.06f))
-                            .clickable { shiftMonth(-1) },
+                            .clickable(role = Role.Button) { shiftMonth(-1) }.clearAndSetSemantics { contentDescription = t(tr, "month_before"); role = Role.Button; onClick { shiftMonth(-1); true } },
                         contentAlignment = Alignment.Center
                     ) { Text("‹", color = th.fg, fontSize = 20.sp) }
                     Text(
@@ -947,9 +975,9 @@ fun CalendarPickerDialog(
                         textAlign  = TextAlign.Center
                     )
                     Box(
-                        Modifier.size(36.dp).clip(RoundedCornerShape(10.dp))
+                        Modifier.minimumInteractiveComponentSize().size(36.dp).clip(RoundedCornerShape(10.dp))
                             .background(th.fg.copy(alpha = 0.06f))
-                            .clickable { shiftMonth(1) },
+                            .clickable(role = Role.Button) { shiftMonth(1) }.clearAndSetSemantics { contentDescription = t(tr, "month_after"); role = Role.Button; onClick { shiftMonth(1); true } },
                         contentAlignment = Alignment.Center
                     ) { Text("›", color = th.fg, fontSize = 20.sp) }
                 }
@@ -992,7 +1020,8 @@ fun CalendarPickerDialog(
                                                 Modifier.border(1.dp, th.accent, RoundedCornerShape(10.dp))
                                             else Modifier
                                         )
-                                        .clickable { selected = dateStr },
+                                        .selectable(isSel, role = Role.RadioButton) { selected = dateStr }
+                                        .semantics { contentDescription = Formats.date(dateStr, langCode) },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
