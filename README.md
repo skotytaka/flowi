@@ -5,7 +5,7 @@
 Personal budget planner for Android. Income is split across categories by rule, every expense is tracked against its category, and all data stays on the device.
 
 **Stack:** Kotlin · Jetpack Compose · Material 3 · Room · WorkManager · only Android/Jetpack libraries, no third-party code · Android 8.0+ (API 26)
-**Version:** 1.0.0-alpha05 (in development, see [docs/PLAN.md](docs/PLAN.md))
+**Version:** 1.0.0-alpha06 (in development, see [docs/PLAN.md](docs/PLAN.md))
 
 ## Functions
 
@@ -19,6 +19,13 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Long-press drag to reorder categories
 - Subcategories (one level): an expense can go to a subcategory, the budget rule stays on the category above it
 - Deleting a category that has expenses archives it: its expenses stay in history and stats
+
+**Planning**
+- Money left in a category at the end of a budget month can start fresh, carry over, or move to a savings category; overspending can carry over too. Carried amounts are stored per month, so past months stay as they were
+- Safe to spend per day: what is left this month in spending categories and Unallocated, divided by the days left including today
+- Forecast for the month, in total and per category: spent so far, the daily average for the days left, and recurring expenses still to come
+- Savings goals with a target, an optional date, progress and the amount needed per month
+- Debts and loans with partial repayments, an optional account whose balance they change, a due date and a reminder; they are never income or spending
 
 **Accounts and currencies**
 - Accounts (bank, card, cash...) with their own currency, icon, colour and starting balance; the balance is the starting balance plus income, minus expenses, plus and minus transfers
@@ -40,7 +47,7 @@ Personal budget planner for Android. Income is split across categories by rule, 
 - Tags, notes, a place (typed, or from one approximate position when you ask) and a photo (camera app or picker) on any entry; photos are saved smaller and without location or camera data
 
 **Notifications (optional, each one can be turned on by itself)**
-- Reminder before a recurring payment, entries waiting for your OK, and a category that is used up
+- Reminder before a recurring payment or a debt is due, entries waiting for your OK, and a category that is used up
 
 **Stats and history**
 - Charts by category, by day and by month

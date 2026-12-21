@@ -387,7 +387,8 @@ class BudgetRepository(
         CategoryDeletion(row.toDomain(), archived, kids.map { it.toDomain() })
     }
 
-    private suspend fun inUse(id: Long) = txns.countInCategory(id) > 0 || recurring.rulesInCategory(id) > 0
+    private suspend fun inUse(id: Long) = txns.countInCategory(id) > 0 || recurring.rulesInCategory(id) > 0 ||
+        plan.rolloversOf(id) > 0       // carried months would go with the row
 
     /**
      * Undo [deleteCategory]. Fails (false) if an active category with the same

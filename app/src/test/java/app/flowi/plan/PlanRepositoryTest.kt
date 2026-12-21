@@ -95,6 +95,9 @@ class PlanRepositoryTest {
         val row = db.planDao().rollovers().single()
         assertEquals("2026-12-15" to 100_00L, row.monthStart to row.amountMinor)
         assertEquals("2026-12-15", budget.snapshot().category(food)!!.plan.rolloverFrom)
+        // deleting and undoing keeps it too
+        assertTrue(budget.undoDeleteCategory(budget.deleteCategory(food)!!))
+        assertEquals(row, db.planDao().rollovers().single())
     }
 
     @Test fun `debts keep their account, currency and limits`() = runBlocking {

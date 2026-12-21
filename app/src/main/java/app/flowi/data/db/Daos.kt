@@ -514,6 +514,7 @@ interface PlanDao {
     fun observeRollovers(): Flow<List<RolloverEntity>>
     @Query("SELECT * FROM rollover_entry ORDER BY month_start, category_id")
     suspend fun rollovers(): List<RolloverEntity>
+    @Query("SELECT COUNT(*) FROM rollover_entry WHERE category_id = :id") suspend fun rolloversOf(id: Long): Int
     @Upsert suspend fun putRollovers(rows: List<RolloverEntity>)
     @Delete suspend fun deleteRollovers(rows: List<RolloverEntity>)
     @Query("DELETE FROM rollover_entry") suspend fun deleteAllRollovers()
