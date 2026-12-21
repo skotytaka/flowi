@@ -122,8 +122,9 @@ object Planning {
 
     /** amount × times ÷ by, half up, without overflow. */
     private fun divideRounded(amount: Long, times: Long, by: Long): Long {
-        val n = BigInteger.valueOf(amount) * BigInteger.valueOf(times) * BigInteger.TWO + BigInteger.valueOf(by)
-        return (n / (BigInteger.valueOf(by) * BigInteger.TWO)).longValueExact()
+        val two = BigInteger.valueOf(2)      // BigInteger.TWO needs Android 13
+        val n = BigInteger.valueOf(amount) * BigInteger.valueOf(times) * two + BigInteger.valueOf(by)
+        return (n / (BigInteger.valueOf(by) * two)).longValueExact()
     }
 
     /**
